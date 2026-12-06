@@ -7,10 +7,12 @@ using CombatOnlyGameModes.Core;
 namespace CombatOnlyGameModes.Features;
 
 /// <summary>
-/// The "Rebalance" switch: with an empty file <c>rebalance.enabled</c> in the mod folder, combat-only characters get
-/// the added enemy drops and the re-pointed bank-slot requirements of <see cref="RebalanceTable"/>. Without the file
-/// nothing in the game data is touched. <c>rebalance.test</c> (honoured only together with <c>rebalance.enabled</c>)
-/// is a developer tool that adds the test table on top.
+/// The "Rebalance" switch, set per character (<see cref="ModeStore.GetRebalance"/>: the tick box on the new-character
+/// screen or the button in the status window): a combat-only character with it on gets the added enemy drops and the
+/// re-pointed bank-slot requirements of <see cref="RebalanceTable"/>. With it off nothing in the game data is touched.
+/// It is read once when the character opens, so a change applies the next time the character is opened.
+/// <c>rebalance.test</c> in the mod folder (honoured only for a character whose Rebalance is on) is a developer tool
+/// that adds the test table on top.
 ///
 /// Runs after the RequirementRelaxer, which does not visit shop purchases (RelaxShopRequirements is false). A missing
 /// enemy, item, purchase, skill or game member skips that one entry or sub-step and is reported; nothing throws out
@@ -19,7 +21,6 @@ namespace CombatOnlyGameModes.Features;
 /// </summary>
 public sealed partial class Rebalance : IFeature
 {
-    const string EnabledMarker = "rebalance.enabled";
     const string TestMarker = "rebalance.test";
 
     /// <summary>How many skipped ids a status line names; the log has all of them.</summary>
@@ -54,15 +55,15 @@ public sealed partial class Rebalance : IFeature
 
     void Apply(GameSession session)
     {
-        string folder = session.Services.Ctx.Directory;
-        if (!File.Exists(Path.Combine(folder, EnabledMarker)))
+        // read once per opened character, from modes.json on disk
+        if (!session.Services.Store.GetRebalance(session.CharacterKey))
         {
             session.Report(Name, "off");
-            session.Report(Name, NearMissLine(session, folder, EnabledMarker)
-                ?? $"to turn it on, create an empty file {EnabledMarker} in the mod folder and reopen the character");
+            session.Report(Name, "to turn it on, use the Rebalance button in this window and reopen the character");
             return;
         }
 
+        string folder = session.Services.Ctx.Directory;
         bool testMode = File.Exists(Path.Combine(folder, TestMarker));
         session.Report(Name, testMode ? $"on, TEST MODE ({TestMarker} found)" : "on");
         if (!testMode && NearMissLine(session, folder, TestMarker) is { } testNearMiss)
@@ -94,7 +95,7 @@ public sealed partial class Rebalance : IFeature
 
     /// <summary>
     /// When the marker is missing but a file named like it with something after it is there (Explorer hiding a
-    /// ".txt" extension makes <c>rebalance.enabled.txt</c>), a line saying so; else null. Only the exact name counts:
+    /// ".txt" extension makes <c>rebalance.test.txt</c>), a line saying so; else null. Only the exact name counts:
     /// the file names are permanent. Never throws: a folder that cannot be listed gives null.
     /// </summary>
     string? NearMissLine(GameSession session, string folder, string marker)

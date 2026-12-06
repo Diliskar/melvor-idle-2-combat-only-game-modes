@@ -8,8 +8,8 @@ namespace CombatOnlyGameModes.Ui;
 
 /// <summary>
 /// Adds a "Game mode" row (Standard / Combat Only / Hardcore Combat Only and a short description) to the game's
-/// new-character screen, above its Begin button, and turns the choice into a <see cref="PendingNewSave"/> when the
-/// screen asks for the new save. The game's own selection (its gamemode panels, SelectedGamemodeId) is left alone.
+/// new-character screen, above its Begin button, with a "Rebalance" tick box shown while a combat-only mode is
+/// selected, and turns the choice into a <see cref="PendingNewSave"/> when the screen asks for the new save. The game's own selection (its gamemode panels, SelectedGamemodeId) is left alone.
 /// </summary>
 public sealed class ModePicker
 {
@@ -23,6 +23,8 @@ public sealed class ModePicker
     VBoxContainer? _box;
     Button[] _buttons = Array.Empty<Button>();
     Label? _description;
+    CheckBox? _rebalance;
+    Label? _rebalanceNote;
     GameMode _selected;
     bool _wasVisible;
 
@@ -94,6 +96,8 @@ public sealed class ModePicker
         _box = null;
         _buttons = Array.Empty<Button>();
         _description = null;
+        _rebalance = null;
+        _rebalanceNote = null;
         _wasVisible = false;
     }
 
@@ -124,6 +128,7 @@ public sealed class ModePicker
         box.AddChild(row);
         _description = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         box.AddChild(_description);
+        BuildRebalance(box);
 
         // Above the Begin button when it sits in a column; otherwise right under the character-name part.
         if (begin.GetParent() is VBoxContainer column)
@@ -150,10 +155,63 @@ public sealed class ModePicker
         _wasVisible = false;
     }
 
+    /// <summary>
+    /// The "Rebalance" tick box and its note under the description. Wrapped on its own: if it fails, the mode row works
+    /// as before and new characters get Rebalance off.
+    /// </summary>
+    void BuildRebalance(VBoxContainer box)
+    {
+        try
+        {
+            _rebalance = new CheckBox { Text = "Rebalance", Visible = false };
+            box.AddChild(_rebalance);
+            _rebalanceNote = new Label
+            {
+                Text = "Rebalance: some enemies also drop materials a combat-only character cannot make, and "
+                    + $"{RebalanceTable.Real.BankMoves.Count} bank-slot upgrades ask for combat skills. "
+                    + "Can be changed later in the mod's status window.",
+                AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false,
+            };
+            box.AddChild(_rebalanceNote);
+        }
+        catch (Exception e)
+        {
+            _services.Log("Mode picker: the Rebalance tick box could not be built; new characters get Rebalance off: " + e);
+            DropRebalance();
+        }
+    }
+
+    void DropRebalance()
+    {
+        try
+        {
+            if (_rebalance != null && GodotObject.IsInstanceValid(_rebalance)) _rebalance.QueueFree();
+            if (_rebalanceNote != null && GodotObject.IsInstanceValid(_rebalanceNote)) _rebalanceNote.QueueFree();
+        }
+        catch (Exception e) { _services.Log("Mode picker: removing the Rebalance tick box failed: " + e.Message); }
+        _rebalance = null;
+        _rebalanceNote = null;
+    }
+
     void Select(GameMode mode)
     {
         _selected = mode;
         for (int i = 0; i < _buttons.Length; i++) _buttons[i].SetPressedNoSignal(i == (int)mode);
+        if (_rebalance != null && GodotObject.IsInstanceValid(_rebalance))
+        {
+            try
+            {
+                bool combatOnly = mode.IsCombatOnly();
+                if (!combatOnly) _rebalance.SetPressedNoSignal(false);   // unticked whenever Standard is selected
+                _rebalance.Visible = combatOnly;
+                if (_rebalanceNote != null && GodotObject.IsInstanceValid(_rebalanceNote)) _rebalanceNote.Visible = combatOnly;
+            }
+            catch (Exception e)
+            {
+                _services.Log("Mode picker: the Rebalance tick box failed; new characters get Rebalance off: " + e);
+                DropRebalance();
+            }
+        }
         if (_description == null) return;
         _description.Text = Describe(mode);
         if (mode.IsHardcore()) _description.AddThemeColorOverride("font_color", WarningTint);
@@ -180,8 +238,11 @@ public sealed class ModePicker
                 return;
             }
             string name = string.IsNullOrEmpty(e.Config.CharacterName) ? "Insubordinate" : e.Config.CharacterName;   // the game's default (Game.cs:229-232)
-            _services.PendingNewSave = new PendingNewSave { Mode = _selected, CharacterName = name, RequestedUtc = DateTime.UtcNow };
-            _services.Log($"New character '{name}' begun as {_selected.DisplayName()}.");
+            bool combatOnly = _selected.IsCombatOnly();
+            bool rebalance = combatOnly && _rebalance != null && GodotObject.IsInstanceValid(_rebalance) && _rebalance.ButtonPressed;
+            _services.PendingNewSave = new PendingNewSave { Mode = _selected, Rebalance = rebalance, CharacterName = name, RequestedUtc = DateTime.UtcNow };
+            _services.Log($"New character '{name}' begun as {_selected.DisplayName()}"
+                + (combatOnly ? $", Rebalance {(rebalance ? "on" : "off")}." : "."));
         }
         catch (Exception ex) { _services.Log("Mode picker: recording the choice failed: " + ex); }
     }

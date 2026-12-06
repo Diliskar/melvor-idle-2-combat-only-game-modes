@@ -3,10 +3,12 @@ using MelvorModLoader;
 
 namespace CombatOnlyGameModes.Core;
 
-/// <summary>The mode chosen on the new-character screen, kept until the next character is opened.</summary>
+/// <summary>The mode (and Rebalance tick) chosen on the new-character screen, kept until the next character is opened.</summary>
 public sealed class PendingNewSave
 {
     public GameMode Mode { get; init; }
+    /// <summary>The "Rebalance" tick box; only ever true together with a combat-only mode.</summary>
+    public bool Rebalance { get; init; }
     public string CharacterName { get; init; } = "";
     public DateTime RequestedUtc { get; init; }
 }

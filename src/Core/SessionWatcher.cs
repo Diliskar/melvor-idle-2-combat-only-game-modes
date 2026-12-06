@@ -204,7 +204,9 @@ public sealed class SessionWatcher
         {
             // the session runs in this mode only once the store has it on disk
             opening.Wanted = pending.Mode;
-            if (_services.Store.SetMode(key, pending.Mode, name, saveId))
+            opening.WantsRebalance = pending.Rebalance && pending.Mode.IsCombatOnly();
+            // the Rebalance tick goes into the same write, so mode and flag are on disk together
+            if (_services.Store.SetMode(key, pending.Mode, name, saveId, opening.WantsRebalance))
             {
                 Begin(opening, _services.Store.GetMode(key));
             }
@@ -247,6 +249,8 @@ public sealed class SessionWatcher
         public bool IsNew { get; } = isNew;
         public bool Late { get; } = late;
         public GameMode Wanted { get; set; }
+        /// <summary>The "Rebalance" tick of the new-character screen; only ever true with a combat-only <see cref="Wanted"/>.</summary>
+        public bool WantsRebalance { get; set; }
         public DateTime GiveUpUtc { get; set; }
         public DateTime NextTryUtc { get; set; }
     }
@@ -262,7 +266,7 @@ public sealed class SessionWatcher
         }
         DateTime now = DateTime.UtcNow;
         if (now < opening.NextTryUtc) return;
-        if (_services.Store.SetMode(opening.Key, opening.Wanted, opening.Name, opening.SaveId))
+        if (_services.Store.SetMode(opening.Key, opening.Wanted, opening.Name, opening.SaveId, opening.WantsRebalance))
         {
             _opening = null;
             Begin(opening, _services.Store.GetMode(opening.Key));
