@@ -21,7 +21,11 @@ namespace CombatOnlyGamemodes.Core;
 ///   change is written to a temporary file that then replaces the real one, under a lock file shared by both copies.
 /// - A file that cannot be parsed is renamed to modes.json.corrupt-&lt;utc time&gt; and the store starts empty.
 /// - Nothing here throws into the caller except <see cref="MarkDead"/> on a character that is not Hardcore.
-///   Input/output problems are logged; a change that could not be written stays in memory only until the next read.
+///   Input/output problems are logged. A change returns whether it is on disk; one that could not be written is
+///   undone in memory too, so memory never holds what the disk does not.
+/// - While the file exists but cannot be read, the queries that can lead to deleting a save (IsDead,
+///   DeadCharacters, GetSaveIds, TryGetCharacterBySave) answer false/empty; GetMode and IsKnown answer from the last
+///   successful read; <see cref="IsReadable"/> tells which case it is.
 /// </summary>
 public sealed class ModeStore
 {
@@ -58,7 +62,10 @@ public sealed class ModeStore
         return age <= NewCharacterMaxAge && age >= -NewCharacterMaxFuture;
     }
 
-    /// <summary>True when the store has an entry for the character (of any mode). False for key 0.</summary>
+    /// <summary>
+    /// True when the store has an entry for the character (of any mode). False for key 0. When the file exists but
+    /// cannot be read right now, answers from the last successful read.
+    /// </summary>
     public bool IsKnown(long characterKey)
     {
         if (characterKey == 0) return false;
@@ -72,9 +79,12 @@ public sealed class ModeStore
     readonly string _path;
     readonly Action<string>? _log;
     readonly object _gate = new();
+    /// <summary>What the file said at the last successful read or write. Never holds a change that is not on disk.</summary>
     Dictionary<long, Entry> _characters = new();
     /// <summary>Set when a corrupt file could not be moved aside: writing would destroy it, so nothing is written.</summary>
     bool _writeBlocked;
+    /// <summary>Set when the file exists but the last attempt to read it failed (locked, no access...).</summary>
+    bool _readFailed;
 
     public ModeStore(string filePath, Action<string>? log = null)
     {
@@ -83,7 +93,23 @@ public sealed class ModeStore
         lock (_gate) Reload();
     }
 
-    /// <summary>The character's mode; Standard when the character is unknown or the key is 0.</summary>
+    /// <summary>
+    /// Whether the file can be read right now (a missing file counts as readable: it means "no characters"). Lets a
+    /// caller tell "not dead" apart from "the store cannot say": the destructive queries answer false/empty then.
+    /// </summary>
+    public bool IsReadable
+    {
+        get
+        {
+            lock (_gate) return Reload();
+        }
+    }
+
+    /// <summary>
+    /// The character's mode; Standard when the character is unknown or the key is 0. When the file exists but
+    /// cannot be read right now, answers from the last successful read (a passing lock must not make a Hardcore
+    /// character Standard in the middle of a session).
+    /// </summary>
     public GameMode GetMode(long characterKey)
     {
         if (characterKey == 0) return GameMode.Standard;
@@ -94,17 +120,20 @@ public sealed class ModeStore
         }
     }
 
-    /// <summary>Records a character's mode (made at character creation). Ignored for key 0.</summary>
-    public void SetMode(long characterKey, GameMode mode, string characterName, Guid saveId)
+    /// <summary>
+    /// Records a character's mode, name and save id. Ignored for key 0 (returns false). True when the change is on
+    /// disk; false (logged, nothing changed in memory either) when it could not be written.
+    /// </summary>
+    public bool SetMode(long characterKey, GameMode mode, string characterName, Guid saveId)
     {
         if (characterKey == 0)
         {
             Log($"SetMode ignored: the character has no creation date (mode {mode}, name '{characterName}').");
-            return;
+            return false;
         }
         lock (_gate)
         {
-            Change($"set character {characterKey} to {mode}", () =>
+            return Change($"set character {characterKey} to {mode}", () =>
             {
                 if (!_characters.TryGetValue(characterKey, out Entry? e)) _characters[characterKey] = e = new Entry();
                 e.Mode = mode;
@@ -115,39 +144,48 @@ public sealed class ModeStore
         }
     }
 
-    /// <summary>Adds a save id to a known character. Does nothing for unknown characters or ids already known.</summary>
-    public void RememberSave(long characterKey, Guid saveId)
+    /// <summary>
+    /// Adds a save id to a known character. True when the id is on disk for that character now (also when it already
+    /// was); false for unknown characters, key 0, an empty id, or when it could not be written.
+    /// </summary>
+    public bool RememberSave(long characterKey, Guid saveId)
     {
-        if (characterKey == 0 || saveId == Guid.Empty) return;
+        if (characterKey == 0 || saveId == Guid.Empty) return false;
         lock (_gate)
         {
-            Reload();
-            if (!_characters.TryGetValue(characterKey, out Entry? known) || known.Saves.Contains(saveId)) return;
-            Change($"remember save {saveId} for character {characterKey}", () =>
+            if (!Reload() || !_characters.TryGetValue(characterKey, out Entry? known)) return false;
+            if (known.Saves.Contains(saveId)) return true;
+            return Change($"remember save {saveId} for character {characterKey}", () =>
             {
-                if (!_characters.TryGetValue(characterKey, out Entry? e) || e.Saves.Contains(saveId)) return false;
+                if (!_characters.TryGetValue(characterKey, out Entry? e)) return false;
+                if (e.Saves.Contains(saveId)) return null;
                 e.Saves.Add(saveId);
                 return true;
             });
         }
     }
 
-    /// <summary>True only for a HardcoreCombatOnly character that was marked dead.</summary>
+    /// <summary>
+    /// True only for a HardcoreCombatOnly character that was marked dead. False when the file cannot be read right
+    /// now (fails closed: nothing is deleted on the strength of an old read).
+    /// </summary>
     public bool IsDead(long characterKey)
     {
         if (characterKey == 0) return false;
         lock (_gate)
         {
-            Reload();
-            return _characters.TryGetValue(characterKey, out Entry? e) && CountsAsDead(e);
+            return Reload() && _characters.TryGetValue(characterKey, out Entry? e) && CountsAsDead(e);
         }
     }
 
     /// <summary>
     /// Marks a HardcoreCombatOnly character dead. Throws <see cref="InvalidOperationException"/> for any other
-    /// character (unknown, key 0, Standard, Combat Only): save files are deleted on the strength of this list.
+    /// character (unknown, key 0, Standard, Combat Only; judged by the last successful read): save files are deleted
+    /// on the strength of this list. Returns true when the mark is on disk (a character already dead keeps its first
+    /// reason and time; the repeat is noted separately), false (logged, nothing changed in memory) when it could not
+    /// be written or the character stopped being Hardcore meanwhile.
     /// </summary>
-    public void MarkDead(long characterKey, string reason)
+    public bool MarkDead(long characterKey, string reason)
     {
         lock (_gate)
         {
@@ -155,7 +193,7 @@ public sealed class ModeStore
             GameMode mode = characterKey != 0 && _characters.TryGetValue(characterKey, out Entry? known) ? known.Mode : GameMode.Standard;
             if (!mode.IsHardcore())
                 throw new InvalidOperationException($"Character {characterKey} is {mode.DisplayName()}, not Hardcore Combat Only: it cannot be marked dead.");
-            Change($"mark character {characterKey} dead", () =>
+            return Change($"mark character {characterKey} dead", () =>
             {
                 // read again inside the lock file: the other copy of the game may have changed the entry
                 if (!_characters.TryGetValue(characterKey, out Entry? e) || !e.Mode.IsHardcore())
@@ -183,38 +221,41 @@ public sealed class ModeStore
         }
     }
 
-    /// <summary>The keys of every HardcoreCombatOnly character marked dead.</summary>
+    /// <summary>The keys of every HardcoreCombatOnly character marked dead. Empty when the file cannot be read right now.</summary>
     public IReadOnlyCollection<long> DeadCharacters
     {
         get
         {
             lock (_gate)
             {
-                Reload();
+                if (!Reload()) return Array.Empty<long>();
                 return _characters.Where(kv => CountsAsDead(kv.Value)).Select(kv => kv.Key).ToArray();
             }
         }
     }
 
-    /// <summary>The save ids seen for a character (empty when unknown).</summary>
+    /// <summary>The save ids seen for a character. Empty when unknown, or when the file cannot be read right now.</summary>
     public IReadOnlyCollection<Guid> GetSaveIds(long characterKey)
     {
         if (characterKey == 0) return Array.Empty<Guid>();
         lock (_gate)
         {
-            Reload();
+            if (!Reload()) return Array.Empty<Guid>();
             return _characters.TryGetValue(characterKey, out Entry? e) ? e.Saves.ToArray() : Array.Empty<Guid>();
         }
     }
 
-    /// <summary>The character a save id belongs to. False when unknown, or when several characters claim it.</summary>
+    /// <summary>
+    /// The character a save id belongs to. False when unknown, when several characters claim it, or when the file
+    /// cannot be read right now.
+    /// </summary>
     public bool TryGetCharacterBySave(Guid saveId, out long characterKey)
     {
         characterKey = 0;
         if (saveId == Guid.Empty) return false;
         lock (_gate)
         {
-            Reload();
+            if (!Reload()) return false;
             long[] owners = _characters.Where(kv => kv.Value.Saves.Contains(saveId)).Select(kv => kv.Key).ToArray();
             if (owners.Length > 1) Log($"Save {saveId} is listed for {owners.Length} characters; it is treated as unknown.");
             if (owners.Length != 1) return false;
@@ -227,39 +268,87 @@ public sealed class ModeStore
 
     // ---- file handling (all callers hold _gate) ----
 
-    /// <summary>Under the lock file: read the file again, apply the change, write the file.</summary>
-    void Change(string what, Func<bool> mutate)
+    /// <summary>
+    /// Under the lock file: read the file again, apply the change, write the file. <paramref name="mutate"/> returns
+    /// true when it changed something, null when there was nothing to change (already so), false when it refused.
+    /// True when the result is on disk. On any failure the memory is put back to what the disk said.
+    /// </summary>
+    bool Change(string what, Func<bool?> mutate)
     {
-        using FileStream? fileLock = AcquireFileLock();
-        bool fresh = Reload();
-        bool changed = mutate();
-        if (!changed) return;
-        if (fileLock == null || !fresh || _writeBlocked)
+        using FileStream? fileLock = AcquireFileLock(out string? lockProblem);
+        if (fileLock == null)
         {
-            Log($"Could not {what} on disk ({(fileLock == null ? "the store is locked by another copy of the game" : !fresh ? "the file could not be read" : "a corrupt file could not be moved aside")}); "
-                + "the change is kept in memory only.");
-            return;
+            Log($"Could not {what}: {lockProblem}. Nothing was changed.");
+            return false;
         }
-        Write();
+        if (!Reload())
+        {
+            Log($"Could not {what}: {_path} could not be read. Nothing was changed.");
+            return false;
+        }
+        if (_writeBlocked)
+        {
+            Log($"Could not {what}: a corrupt {_path} could not be moved aside. Nothing was changed.");
+            return false;
+        }
+        Dictionary<long, Entry> before = Copy(_characters);
+        bool? changed = mutate();
+        if (changed != true)
+        {
+            _characters = before;
+            return changed == null;
+        }
+        if (Write()) return true;
+        _characters = before;   // what the disk still says
+        Log($"Could not {what}: the file could not be written. Nothing was changed.");
+        return false;
     }
 
-    FileStream? AcquireFileLock()
+    static Dictionary<long, Entry> Copy(Dictionary<long, Entry> source) =>
+        source.ToDictionary(kv => kv.Key, kv => new Entry
+        {
+            Mode = kv.Value.Mode, Name = kv.Value.Name, Saves = new List<Guid>(kv.Value.Saves), Dead = kv.Value.Dead,
+            DeathReason = kv.Value.DeathReason, DiedUtc = kv.Value.DiedUtc, SeenAfterDeath = kv.Value.SeenAfterDeath,
+            LastSeenAfterDeathUtc = kv.Value.LastSeenAfterDeathUtc, LastSeenAfterDeathReason = kv.Value.LastSeenAfterDeathReason,
+        });
+
+    /// <summary>
+    /// The lock file shared by every copy of the game (modes.json.lock, left in place). Waits up to 2 s while the
+    /// other copy holds it; any other problem (missing or read-only folder, no access) fails at once.
+    /// </summary>
+    FileStream? AcquireFileLock(out string? problem)
     {
         string lockPath = _path + ".lock";
-        for (int attempt = 0; attempt < 80; attempt++)
+        for (int attempt = 0; ; attempt++)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
-                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                problem = null;
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
             }
-            catch (Exception) { /* held by the other copy of the game: wait a little */ }
+            catch (IOException e) when (IsSharingViolation(e))
+            {
+                if (attempt >= 80)
+                {
+                    problem = "the store stayed locked by another copy of the game";
+                    return null;
+                }
+            }
+            catch (Exception e)
+            {
+                problem = $"the lock file {lockPath} cannot be opened ({e.GetType().Name}: {e.Message})";
+                return null;
+            }
             Thread.Sleep(25);
         }
-        return null;
     }
 
-    /// <summary>Loads the file into memory. False when it could not be read (the old contents are kept then).</summary>
+    static bool IsSharingViolation(IOException e) => (e.HResult & 0xFFFF) is 32 or 33;   // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+
+    /// <summary>
+    /// Loads the file into memory. False when the file exists but could not be read: the memory then keeps the last
+    /// successful read and <see cref="_readFailed"/> is set.
+    /// </summary>
     bool Reload()
     {
         byte[] bytes;
@@ -268,15 +357,19 @@ public sealed class ModeStore
             if (!File.Exists(_path))
             {
                 _characters = new();
+                _writeBlocked = false;   // the corrupt file that could not be moved aside is gone
+                _readFailed = false;
                 return true;
             }
             bytes = File.ReadAllBytes(_path);
         }
         catch (Exception e)
         {
-            Log($"Could not read {_path}: {e.Message}");
+            if (!_readFailed) Log($"Could not read {_path}: {e.Message}");
+            _readFailed = true;
             return false;
         }
+        _readFailed = false;
 
         try
         {
@@ -310,8 +403,10 @@ public sealed class ModeStore
 
     Dictionary<long, Entry> Parse(byte[] bytes)
     {
+        // a file saved by an editor may start with a UTF-8 byte order mark, which the JSON reader rejects
+        ReadOnlyMemory<byte> json = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? bytes.AsMemory(3) : bytes;
         var result = new Dictionary<long, Entry>();
-        using JsonDocument doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        using JsonDocument doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         JsonElement root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("characters", out JsonElement list) || list.ValueKind != JsonValueKind.Array)
             throw new FormatException("expected an object with a \"characters\" list");
@@ -362,7 +457,8 @@ public sealed class ModeStore
         GetString(item, name) is { } text && DateTime.TryParse(text, CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime utc) ? utc : null;
 
-    void Write()
+    /// <summary>True when the file on disk now holds <see cref="_characters"/>.</summary>
+    bool Write()
     {
         string tmp = $"{_path}.{Guid.NewGuid():N}.tmp";
         try
@@ -374,10 +470,12 @@ public sealed class ModeStore
                 stream.Flush(flushToDisk: true);
             }
             File.Move(tmp, _path, overwrite: true);   // MoveFileEx with replace: the real file is either old or new, never half written
+            return true;
         }
         catch (Exception e)
         {
             Log($"Could not write {_path}: {e.Message}");
+            return false;
         }
         finally
         {

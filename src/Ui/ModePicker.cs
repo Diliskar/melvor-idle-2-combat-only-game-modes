@@ -2,6 +2,7 @@ using System;
 using CombatOnlyGamemodes.Core;
 using GamesByMalcs.Melvor2.MainMenu;
 using Godot;
+using MelvorModLoader;
 
 namespace CombatOnlyGamemodes.Ui;
 
@@ -32,6 +33,12 @@ public sealed class ModePicker
         // the screen is built with each main menu: catch it as it enters the tree instead of searching for it
         _services.Ctx.Tree.NodeAdded += OnNodeAdded;
         _services.Ctx.Frame += OnFrame;
+        // and the one already in the tree, should the mod be attached after the main menu was built
+        try
+        {
+            if (GameAccess.FindNode<GamemodeSelectionView>() is { } existing) OnNodeAdded(existing);
+        }
+        catch (Exception e) { _services.Log("Mode picker: looking for an open new-character screen failed: " + e.Message); }
     }
 
     void OnNodeAdded(Node node)

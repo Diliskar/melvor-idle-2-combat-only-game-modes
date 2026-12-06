@@ -24,10 +24,15 @@ public sealed partial class Permadeath
     /// <summary>How long a delete may run before the sweeps stop waiting for it.</summary>
     const long MenuOpPatienceMs = 60_000;
 
-    sealed record Notice(string CharacterName, string Reason, bool DryRun, bool Incomplete);
+    /// <summary>What the player is told on the main menu. UndeletableSave/Why: the save was left alone (one-owner rule).</summary>
+    sealed record Notice(string CharacterName, string Reason, bool DryRun, bool Incomplete, Guid? UndeletableSave, string? UndeletableWhy);
 
     /// <summary>Deletes started from the main menu (and left over from a closed character) whose end is not logged yet.</summary>
     readonly List<DeleteOp> _menuOps = new();
+    /// <summary>Save ids of dead characters that failed the one-owner rule: logged once, left alone until the game restarts.</summary>
+    readonly HashSet<Guid> _ownershipReported = new();
+    /// <summary>Set while sweeps are skipped because modes.json cannot be read (logged once per such stretch).</summary>
+    bool _sweepBlockedLogged;
     ModServices? _services;
     Main? _main;
     Notice? _notice;
@@ -134,6 +139,14 @@ public sealed partial class Permadeath
     void Sweep(ModServices services)
     {
         ModeStore store = services.Store;
+        // while modes.json cannot be read the store answers "no dead characters": no sweep this round, one log line
+        if (!store.IsReadable)
+        {
+            if (!_sweepBlockedLogged) services.Log("Permadeath: modes.json cannot be read right now; the main-menu check is skipped until it can (nothing is deleted meanwhile).");
+            _sweepBlockedLogged = true;
+            return;
+        }
+        _sweepBlockedLogged = false;
         bool dryRun = IsDryRun(services);
         foreach (long key in store.DeadCharacters)
             foreach (Guid id in store.GetSaveIds(key))
@@ -148,10 +161,16 @@ public sealed partial class Permadeath
         SourcedBackupSave[] backups = BackupsOf(id);
         if (!known && backups.Length == 0) return;   // nothing of it left: the usual case
 
-        // I1, one owner: a save id listed under more than one character is never touched (GuardedDelete checks it too)
-        if (OwnershipProblem(services.Store, id, key) is { } owner)
+        // I1, one owner: a save id listed under more than one character is never touched (GuardedDelete checks it too).
+        // Logged once per game run and not asked about again (the store logs each time it is asked).
+        if (_ownershipReported.Contains(id)) return;
+        Ownership ownership = CheckOwnership(services.Store, id, key, out long otherKey);
+        if (ownership == Ownership.Unreadable) return;   // no verdict: the next sweep asks again
+        if (ownership != Ownership.Sole)
         {
-            services.Log($"Permadeath: dead character {key}: {owner}.");
+            _ownershipReported.Add(id);
+            services.Log($"Permadeath: dead character {key}: {DescribeOwnership(ownership, id, otherKey)} — not deleted; "
+                + "the player has to delete it on the main menu. Not checked again until the game restarts.");
             return;
         }
 
@@ -242,7 +261,11 @@ public sealed partial class Permadeath
     /// </summary>
     static void ShowNotice(ModServices services, Notice notice)
     {
-        string text = $"{notice.CharacterName} has died. This Hardcore Combat Only character's save has been deleted.\n\n{notice.Reason}";
+        string text = notice.UndeletableSave is { } slot
+            ? $"{notice.CharacterName} has died. This Hardcore Combat Only character's save could not be removed "
+              + $"automatically: {notice.UndeletableWhy} (save slot {slot}).\n\nPlease delete the save \"{notice.CharacterName}\" "
+              + $"yourself here on the main menu.\n\n{notice.Reason}"
+            : $"{notice.CharacterName} has died. This Hardcore Combat Only character's save has been deleted.\n\n{notice.Reason}";
         if (notice.DryRun) text += "\n\n(dry run — nothing was deleted)";
         else if (notice.Incomplete) text += "\n\nNot every copy could be deleted yet; the mod tries again each time the main menu opens. The log has the details.";
 

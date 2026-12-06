@@ -38,6 +38,7 @@ public sealed class SessionWatcher
     (IApplicationState? Old, IApplicationState New)? _deferred;
     Main? _main;
     GameSession? _session;
+    Opening? _opening;
     bool _startPending;
     int _frame;
     bool _mainMissingLogged;
@@ -106,6 +107,7 @@ public sealed class SessionWatcher
             lock (_deferredGate) { deferred = _deferred; _deferred = null; }
             if (deferred is { } d) HandleState(d.Old, d.New, late: true);
 
+            if (_opening != null) RetryRecord(_opening);
             if (_session == null) return;
             if (!GodotObject.IsInstanceValid(_session.View) || !_session.View.IsInsideTree())
             {
@@ -126,9 +128,14 @@ public sealed class SessionWatcher
     {
         if (_session != null && !(now is IGameState g && ReferenceEquals(g.Game, _session.Game)))
             Close($"the game went to {now.Mode}");
+        if (_opening != null && !(now is IGameState o && ReferenceEquals(o.Game, _opening.Game)))
+        {
+            _services.Log($"'{_opening.Name}' was closed before its mode could be recorded.");
+            _opening = null;
+        }
         if (now is IGameState game)
         {
-            if (_session == null) Open(game.Game, late);
+            if (_session == null && _opening == null) Open(game.Game, late);
         }
         else if (now.Mode == ApplicationMode.MainMenu)
         {
@@ -170,37 +177,118 @@ public sealed class SessionWatcher
         // it is false too, and the game then creates a fresh character instead of loading the backup (Main.cs:307-366).
         bool hasSaveInActiveId = SaveManager.HasSaveInActiveId;
         long key = ReadCharacterKey(game);
+        // evaluated before this character is recorded below
+        bool readable = _services.Store.IsReadable;
         bool known = _services.Store.IsKnown(key);
         DateTime now = DateTime.UtcNow;
-        // noticed late, the save may have been written meanwhile: when in doubt the character is not new
-        bool isNewSave = !late && ModeStore.IsNewCharacter(hasSaveInActiveId, key, known, now);
+        // noticed late, the save may have been written meanwhile; an unreadable store cannot say whether the
+        // character is known: when in doubt the character is not new
+        bool isNewSave = !late && readable && ModeStore.IsNewCharacter(hasSaveInActiveId, key, known, now);
         string name = game.CharacterName;
         _services.Log($"New-character check: save on disk {hasSaveInActiveId}, created "
             + (key > 0 && key <= DateTime.MaxValue.Ticks ? $"{(now - new DateTime(key, DateTimeKind.Utc)).TotalSeconds:0} s ago" : "unknown")
-            + $", known to the store {known}{(late ? ", noticed late" : "")} -> new {isNewSave}");
+            + $", known to the store {known}{(readable ? "" : " (store unreadable)")}{(late ? ", noticed late" : "")} -> new {isNewSave}");
 
-        GameMode mode;
-        TimeSpan age = pending == null ? TimeSpan.Zero : DateTime.UtcNow - pending.RequestedUtc;
-        if (isNewSave && pending != null && age >= TimeSpan.Zero && age < PendingMaxAge)
+        var opening = new Opening(game, view, combat, saveId, key, name, isNewSave, late);
+        TimeSpan age = pending == null ? TimeSpan.Zero : now - pending.RequestedUtc;
+        bool usePending = isNewSave && pending != null && age >= TimeSpan.Zero && age < PendingMaxAge;
+        if (pending != null && !usePending)
+            _services.Log($"The mode chosen on the new-character screen ({pending.Mode.DisplayName()}) was not used: "
+                + (isNewSave ? $"it was chosen {age.TotalMinutes:0.#} minutes ago." : "this character is not new."));
+
+        if (key == 0)
         {
-            mode = key == 0 ? GameMode.Standard : pending.Mode;
-            _services.Store.SetMode(key, pending.Mode, name, saveId);
+            Begin(opening, GameMode.Standard);   // never recorded
+        }
+        else if (usePending && pending!.Mode != GameMode.Standard)
+        {
+            // the session runs in this mode only once the store has it on disk
+            opening.Wanted = pending.Mode;
+            if (_services.Store.SetMode(key, pending.Mode, name, saveId))
+            {
+                Begin(opening, _services.Store.GetMode(key));
+            }
+            else
+            {
+                _services.Log($"Could not record {pending.Mode.DisplayName()} for '{name}' yet; trying again for {RecordRetryTime.TotalSeconds:0} s.");
+                opening.GiveUpUtc = now + RecordRetryTime;
+                opening.NextTryUtc = now + RecordRetryInterval;
+                _opening = opening;
+            }
+        }
+        else if (known)
+        {
+            _services.Store.RememberSave(key, saveId);
+            Begin(opening, _services.Store.GetMode(key));
         }
         else
         {
-            if (pending != null)
-                _services.Log($"The mode chosen on the new-character screen ({pending.Mode.DisplayName()}) was not used: "
-                    + (isNewSave ? $"it was chosen {age.TotalMinutes:0.#} minutes ago." : "this character is not new."));
-            mode = _services.Store.GetMode(key);
-            _services.Store.RememberSave(key, saveId);
+            // every opened character is recorded, Standard too: a save id the game reuses for a fresh character
+            // (a backup of a deleted save, Main.cs:362-366) is then listed under two characters and never deleted
+            if (!_services.Store.SetMode(key, GameMode.Standard, name, saveId))
+                _services.Log($"Could not record '{name}' as Standard in the store (it is Standard either way).");
+            Begin(opening, GameMode.Standard);
         }
+    }
 
-        _session = new GameSession(_services, game, view, combat, saveId, key, name, mode, isNewSave);
+    /// <summary>How long a new character's mode is retried when the store cannot write it, before it runs as Standard.</summary>
+    static readonly TimeSpan RecordRetryTime = TimeSpan.FromSeconds(3);
+    static readonly TimeSpan RecordRetryInterval = TimeSpan.FromSeconds(0.5);
+
+    /// <summary>A character that was opened but has no session yet: its chosen mode is not on disk so far.</summary>
+    sealed class Opening(Game game, GameView view, CombatEntity combat, Guid saveId, long key, string name, bool isNew, bool late)
+    {
+        public Game Game { get; } = game;
+        public GameView View { get; } = view;
+        public CombatEntity Combat { get; } = combat;
+        public Guid SaveId { get; } = saveId;
+        public long Key { get; } = key;
+        public string Name { get; } = name;
+        public bool IsNew { get; } = isNew;
+        public bool Late { get; } = late;
+        public GameMode Wanted { get; set; }
+        public DateTime GiveUpUtc { get; set; }
+        public DateTime NextTryUtc { get; set; }
+    }
+
+    /// <summary>Main thread, from Frame: tries again to put the new character's mode on disk.</summary>
+    void RetryRecord(Opening opening)
+    {
+        if (!GodotObject.IsInstanceValid(opening.View) || !opening.View.IsInsideTree())
+        {
+            _opening = null;
+            _services.Log($"'{opening.Name}' was closed before its mode could be recorded.");
+            return;
+        }
+        DateTime now = DateTime.UtcNow;
+        if (now < opening.NextTryUtc) return;
+        if (_services.Store.SetMode(opening.Key, opening.Wanted, opening.Name, opening.SaveId))
+        {
+            _opening = null;
+            Begin(opening, _services.Store.GetMode(opening.Key));
+            return;
+        }
+        if (now < opening.GiveUpUtc)
+        {
+            opening.NextTryUtc = now + RecordRetryInterval;
+            return;
+        }
+        _opening = null;
+        string message = $"COULD NOT RECORD THE GAME MODE for '{opening.Name}': modes.json is not writable. "
+            + $"This character is Standard, not {opening.Wanted.DisplayName()}.";
+        Problem(message);
+        Begin(opening, GameMode.Standard);
+        _session?.Report("Session", message);
+    }
+
+    void Begin(Opening o, GameMode mode)
+    {
+        _session = new GameSession(_services, o.Game, o.View, o.Combat, o.SaveId, o.Key, o.Name, mode, o.IsNew);
         _started.Clear();
         _startPending = true;
-        _services.Log($"Character opened: '{name}', mode {mode.DisplayName()}, save {saveId}, character key {key}, IsNewSave {isNewSave}"
-            + (late ? " (noticed late: treated as not new)" : ""));
-        if (key == 0) _session.Report("Session", "This character has no creation date: it counts as Standard.");
+        _services.Log($"Character opened: '{o.Name}', mode {mode.DisplayName()}, save {o.SaveId}, character key {o.Key}, IsNewSave {o.IsNew}"
+            + (o.Late ? " (noticed late: treated as not new)" : ""));
+        if (o.Key == 0) _session.Report("Session", "This character has no creation date: it counts as Standard.");
     }
 
     void StartFeatures()

@@ -86,8 +86,9 @@ public sealed partial class Permadeath
     ///       never deleted. SessionWatcher records the open save under its character before Start
     ///       (SessionWatcher.Open: SetMode for a new character, RememberSave for a known one); when that write did not
     ///       reach the disk, this fails closed.
-    ///   I2  Hence nothing for Standard or Combat Only, for an unknown character (key 0 or not in the store), when
-    ///       modes.json cannot be read (it then reads as Standard and not dead), or for a closed session.
+    ///   I2  Hence nothing for Standard or Combat Only, for an unknown character (key 0 or not in the store), while
+    ///       modes.json cannot be read (refused outright; its delete queries also answer not dead / empty then), or
+    ///       for a closed session.
     ///   I4  The save is deleted with backup: false (true would first write a NEW backup of it), and no file is ever
     ///       deleted with System.IO: only the game's own save sources delete.
     ///   And: main thread only (the save sources raise events the main menu's nodes handle), never in dry run, and a
@@ -106,6 +107,8 @@ public sealed partial class Permadeath
         if (IsDryRun(services)) return Refuse($"dry run ({DryRunMarker} exists)");
 
         ModeStore store = services.Store;
+        // the queries below fail closed on an unreadable file; this says so instead of a misleading reason
+        if (!store.IsReadable) return Refuse("modes.json cannot be read right now");
         long claimedKey;
         if (request.Session is { } session)
         {
@@ -178,18 +181,44 @@ public sealed partial class Permadeath
         SaveManager.BackupSaves.TryGetValue(backup.Id, out SourcedBackupSaves? list)
         && list.Backups.Any(b => ReferenceEquals(b.Source, backup.Source) && b.Number == backup.Number);
 
+    /// <summary>How modes.json ties a save id to characters (the one-owner rule of I1).</summary>
+    enum Ownership { Sole, Unreadable, OtherCharacter, Shared, NotRecorded }
+
     /// <summary>
-    /// The one-owner rule of I1, checked early so a broken record is reported once, before anything happens; null when
-    /// modes.json lists the save under exactly this character. GuardedDelete checks it again on its own.
+    /// The one-owner rule of I1, checked early so a broken record is reported once, before anything happens.
+    /// GuardedDelete checks it again on its own. An unreadable file is told apart from a broken record, because the
+    /// store's fail-closed answers (TryGetCharacterBySave false, GetSaveIds empty) look like one.
     /// </summary>
-    static string? OwnershipProblem(ModeStore store, Guid id, long characterKey)
+    static Ownership CheckOwnership(ModeStore store, Guid id, long characterKey, out long otherKey)
     {
+        otherKey = 0;
+        if (!store.IsReadable) return Ownership.Unreadable;
         if (store.TryGetCharacterBySave(id, out long owner))
-            return owner == characterKey ? null : $"save {id} is recorded for a different character ({owner}) in modes.json — not deleted";
-        return store.GetSaveIds(characterKey).Contains(id)
-            ? $"save {id} is recorded for more than one character in modes.json — not deleted"
-            : $"save {id} is not recorded for this character in modes.json (writing it when the character was opened failed?) — not deleted";
+        {
+            if (owner == characterKey) return Ownership.Sole;
+            otherKey = owner;
+            return Ownership.OtherCharacter;
+        }
+        if (!store.IsReadable) return Ownership.Unreadable;   // it may have become unreadable in between
+        return store.GetSaveIds(characterKey).Contains(id) ? Ownership.Shared : Ownership.NotRecorded;
     }
+
+    static string DescribeOwnership(Ownership ownership, Guid id, long otherKey) => ownership switch
+    {
+        Ownership.Sole => $"save {id} is recorded for this character alone",
+        Ownership.Unreadable => "modes.json cannot be read right now",
+        Ownership.OtherCharacter => $"save {id} is recorded for a different character ({otherKey}) in modes.json",
+        Ownership.Shared => $"save {id} is recorded for more than one character in modes.json",
+        _ => $"save {id} is not recorded for this character alone in modes.json",
+    };
+
+    /// <summary>For the notice: why the save was left alone.</summary>
+    static string PlayerWords(Ownership ownership) => ownership switch
+    {
+        Ownership.OtherCharacter => "the mod's records give its save slot to another character",
+        Ownership.Shared => "its save slot is shared with another character in the mod's records",
+        _ => "the mod's records do not tie its save slot to this character alone",
+    };
 
     static bool IsDryRun(ModServices services) => File.Exists(Path.Combine(services.Ctx.Directory, DryRunMarker));
 

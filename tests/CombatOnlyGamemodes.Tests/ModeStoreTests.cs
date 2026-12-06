@@ -263,6 +263,144 @@ public sealed class ModeStoreTests : IDisposable
         Assert.False(ModeStore.IsNewCharacter(false, Now.AddDays(2).Ticks, false, Now));
     }
 
+    /// <summary>Holds modes.json open: FileShare.Read lets it be read but not replaced, FileShare.None blocks reading too.</summary>
+    FileStream Hold(FileShare share) => new(FilePath, FileMode.Open, FileAccess.Read, share);
+
+    [Fact]
+    public void FileWithUtf8Bom_IsRead_NotQuarantined()
+    {
+        string json = $"{{ \"characters\": [ {{ \"key\": {Alice}, \"mode\": \"HardcoreCombatOnly\", \"dead\": true }} ] }}";
+        File.WriteAllBytes(FilePath, new byte[] { 0xEF, 0xBB, 0xBF }.Concat(Encoding.UTF8.GetBytes(json)).ToArray());
+
+        ModeStore store = NewStore();
+
+        Assert.Equal(GameMode.HardcoreCombatOnly, store.GetMode(Alice));
+        Assert.True(store.IsDead(Alice));
+        Assert.True(File.Exists(FilePath));
+        Assert.Empty(Directory.GetFiles(_dir, "modes.json.corrupt-*"));
+    }
+
+    [Fact]
+    public void MarkDead_ReturnsTrue_WhenPersisted()
+    {
+        ModeStore store = NewStore();
+        Assert.True(store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", Guid.NewGuid()));
+
+        Assert.True(store.MarkDead(Alice, "Killed by a chicken"));
+        Assert.True(store.MarkDead(Alice, "Opened again after death"));   // already dead: still on disk
+        Assert.True(NewStore().IsDead(Alice));
+    }
+
+    [Fact]
+    public void MarkDead_WhenWriteFails_ReturnsFalse_AndIsDeadStaysFalse()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", Guid.NewGuid());
+
+        using (Hold(FileShare.Read))   // readable, but cannot be replaced
+        {
+            Assert.False(store.MarkDead(Alice, "Killed by a chicken"));
+            Assert.False(store.IsDead(Alice));
+            Assert.Empty(store.DeadCharacters);
+        }
+
+        Assert.False(store.IsDead(Alice));
+        Assert.False(NewStore().IsDead(Alice));
+        Assert.DoesNotContain("chicken", File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void SetMode_WhenWriteFails_ReturnsFalse_AndCharacterStaysUnknown()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Bob, GameMode.CombatOnly, "Bob", Guid.NewGuid());
+
+        using (Hold(FileShare.Read))
+        {
+            Assert.False(store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", Guid.NewGuid()));
+            Assert.False(store.IsKnown(Alice));
+            Assert.Equal(GameMode.Standard, store.GetMode(Alice));
+            Assert.False(store.RememberSave(Bob, Guid.NewGuid()));
+        }
+
+        Assert.False(store.IsKnown(Alice));
+        Assert.False(NewStore().IsKnown(Alice));
+        Assert.Single(NewStore().GetSaveIds(Bob));
+    }
+
+    [Fact]
+    public void IsDead_WhenFileUnreadable_ReturnsFalse_EvenIfMarkedDeadEarlier()
+    {
+        Guid save = Guid.NewGuid();
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", save);
+        Assert.True(store.MarkDead(Alice, "Killed by a chicken"));
+
+        using (Hold(FileShare.None))
+        {
+            Assert.False(store.IsReadable);
+            Assert.False(store.IsDead(Alice));
+            Assert.Empty(store.DeadCharacters);
+            Assert.Empty(store.GetSaveIds(Alice));
+            Assert.False(store.TryGetCharacterBySave(save, out _));
+            Assert.Equal(GameMode.HardcoreCombatOnly, store.GetMode(Alice));   // from the last successful read
+            Assert.True(store.IsKnown(Alice));
+        }
+
+        Assert.True(store.IsReadable);
+        Assert.True(store.IsDead(Alice));
+        Assert.True(store.TryGetCharacterBySave(save, out long key));
+        Assert.Equal(Alice, key);
+    }
+
+    [Fact]
+    public void WriteBlock_IsCleared_WhenCorruptFileIsDeleted()
+    {
+        File.WriteAllText(FilePath, "not json at all");
+        ModeStore store;
+        using (Hold(FileShare.Read))   // readable, so it is found corrupt, but it cannot be moved aside
+        {
+            store = NewStore();
+            Assert.False(store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid()));
+        }
+        Assert.Equal("not json at all", File.ReadAllText(FilePath));   // the corrupt file was not overwritten
+
+        File.Delete(FilePath);
+
+        Assert.True(store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid()));
+        Assert.Equal(GameMode.CombatOnly, NewStore().GetMode(Alice));
+    }
+
+    [Fact]
+    public void LockFailure_NotASharingViolation_FailsFast()
+    {
+        var store = new ModeStore(Path.Combine(_dir, "missing-folder", "modes.json"), _log.Add);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.False(store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid()));
+
+        Assert.True(watch.ElapsedMilliseconds < 500, $"took {watch.ElapsedMilliseconds} ms");
+        Assert.False(store.IsKnown(Alice));
+        Assert.Contains(_log, line => line.Contains("DirectoryNotFoundException"));
+    }
+
+    [Fact]
+    public void SaveIdUnderTwoCharacters_TryGetCharacterBySave_False()
+    {
+        Guid shared = Guid.NewGuid();
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", shared);
+        store.MarkDead(Alice, "Killed by a chicken");
+        // the game reused the save id for a fresh character (a backup of a deleted save was picked)
+        store.SetMode(Bob, GameMode.Standard, "Bob", shared);
+
+        ModeStore reopened = NewStore();
+        Assert.False(reopened.TryGetCharacterBySave(shared, out long key));
+        Assert.Equal(0, key);
+        Assert.True(reopened.IsDead(Alice));
+        Assert.False(reopened.IsDead(Bob));
+    }
+
     [Fact]
     public void GameModeExtensions_Flags()
     {

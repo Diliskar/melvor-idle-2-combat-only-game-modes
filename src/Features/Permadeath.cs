@@ -59,6 +59,8 @@ public sealed partial class Permadeath : IFeature
         public long LeaveAskedMs;
         public int LeaveAttempts;
         public bool GaveUp;
+        /// <summary>Set when the save is left alone (one-owner rule): why, in the player's words.</summary>
+        public string? Undeletable;
     }
 
     // Written by the death handlers on any thread, read by the Frame handler; all under _deathGate.
@@ -224,21 +226,45 @@ public sealed partial class Permadeath : IFeature
             Abort(session, refusal);
             return;
         }
-        // I1, one owner: the save must be recorded under this character alone, or nothing happens (no mark, no
-        // delete, no leaving). It normally is, from before Start (SessionWatcher.Open: SetMode / RememberSave); a
-        // write that never reached the disk fails closed here, and the next opening records it again.
-        if (OwnershipProblem(store, session.SaveId, session.CharacterKey) is { } owner)
+        // Everything below decides from modes.json; while it cannot be read nothing happens (GetMode in CheckSession
+        // answers from the last good read, the other queries fail closed).
+        if (!store.IsReadable)
         {
-            Abort(session, owner);
+            Abort(session, "modes.json cannot be read right now", TriedAgain);
             return;
         }
 
         // Fail closed: every private game member the sequence needs is found before anything is changed.
         MethodInfo leave;
+        try { leave = ModeChangeRequestMethod(); }
+        catch (Exception e)
+        {
+            Abort(session, e.Message);
+            return;
+        }
+
+        // I1, one owner: the save must be recorded under this character alone, or it is not deleted. It normally is,
+        // from before Start (SessionWatcher.Open: SetMode / RememberSave).
+        Ownership ownership = CheckOwnership(store, session.SaveId, session.CharacterKey, out long otherKey);
+        if (ownership != Ownership.Sole)
+        {
+            string problem = DescribeOwnership(ownership, session.SaveId, otherKey);
+            // Already dead on disk (IsDead is false while the file cannot be read): its save cannot be deleted
+            // safely, but the character must not stay playable either. Nothing is deleted; the game leaves without
+            // saving and the player is asked to delete the save.
+            if (ownership != Ownership.Unreadable && store.IsDead(session.CharacterKey))
+            {
+                LeaveUndeletable(session, reason, leave, ownership, problem);
+                return;
+            }
+            // a first death: nothing happens (no mark, no delete, no leaving)
+            Abort(session, problem, ownership == Ownership.Unreadable ? TriedAgain : null);
+            return;
+        }
+
         SourcedBackupSave[] backups;
         try
         {
-            leave = ModeChangeRequestMethod();
             backups = BackupsOf(session.SaveId);
             foreach (SourcedBackupSave backup in backups) BackupDeleteMethod(backup.Source);
         }
@@ -251,18 +277,25 @@ public sealed partial class Permadeath : IFeature
         bool dryRun = IsDryRun(session.Services);
         if (!dryRun)
         {
-            // a. The death mark first: should anything below fail or the game be killed, opening any copy of this
-            // character again, and every main menu, finish the job. I3: MarkDead throws for a character that is not
-            // Hardcore Combat Only; then nothing at all happens.
-            try { store.MarkDead(session.CharacterKey, reason); }
+            // a. The death mark first, on disk: should anything below fail or the game be killed, opening any copy of
+            // this character again, and every main menu, finish the job. No durable death record, no delete:
+            // I3: MarkDead throws for a character that is not Hardcore Combat Only, and returns false when the mark
+            // could not be written; either way nothing at all happens.
+            bool marked;
+            try { marked = store.MarkDead(session.CharacterKey, reason); }
             catch (Exception e)
             {
                 Abort(session, $"INCONSISTENT: the mode store refused to mark this character dead ({e.Message})");
                 return;
             }
+            if (!marked)
+            {
+                Abort(session, "could not write the death to modes.json", TriedAgain);
+                return;
+            }
             if (!store.IsDead(session.CharacterKey))
             {
-                Abort(session, "the death mark could not be written to modes.json (see the log)");
+                Abort(session, "the death mark is not in modes.json after writing it (see the log)", TriedAgain);
                 return;
             }
         }
@@ -302,10 +335,36 @@ public sealed partial class Permadeath : IFeature
         return stored.IsHardcore() ? null : $"modes.json now says {stored.DisplayName()}";
     }
 
-    void Abort(GameSession session, string why)
+    /// <summary>Why an abort is not final: the death count is in the save (the autosave was left running) or the mark is.</summary>
+    const string TriedAgain = "it will be tried again when the character is opened next";
+
+    /// <summary>Nothing was changed: no mark, no delete, no leaving, the autosave untouched.</summary>
+    void Abort(GameSession session, string why, string? then = null)
     {
         _phase = Phase.Started;
-        session.Report(Name, $"NOT CARRIED OUT, nothing was deleted: {why}");
+        session.Report(Name, $"NOT CARRIED OUT: {why} — nothing was deleted{(then != null ? "; " + then : "")}.");
+    }
+
+    /// <summary>
+    /// The character is dead on disk, but its save fails the one-owner rule: e.g. its save slot was reused by the game
+    /// for a fresh character (a backup picked after the main save was gone, Main.cs:362-366) and is now listed under
+    /// two characters, and the dead character's data was brought back into it. It must not stay playable, yet its save
+    /// cannot be deleted safely. Nothing is deleted and no delete is reachable from here: the run goes straight to
+    /// Leaving. The game stops saving, leaves without saving, and the notice asks the player to delete the save.
+    /// </summary>
+    void LeaveUndeletable(GameSession session, string reason, MethodInfo leave, Ownership ownership, string problem)
+    {
+        var run = new KillRun
+        {
+            CharacterName = session.CharacterName, Reason = reason, SaveId = session.SaveId,
+            DryRun = IsDryRun(session.Services), Backups = [], Leave = leave,
+            Undeletable = PlayerWords(ownership),
+        };
+        _run = run;
+        session.Report(Name, $"{session.CharacterName} is dead, but {problem}: nothing is deleted. Leaving without saving; "
+            + "the player is asked to delete the save on the main menu.");
+        StopSaving(session);
+        StartLeaving(session, run);
     }
 
     /// <summary>
@@ -313,7 +372,8 @@ public sealed partial class Permadeath : IFeature
     /// active save id (SaveManager.ClearActiveSaveId, SaveManager.cs:193-198). Every way the game writes a save needs
     /// that id and throws without it (SaveManager.cs:200-233, Game.cs:426-452): an autosave timer or cloud save that
     /// still fires, the pause menu's Save or Main Menu, the save on quitting. The game calls both again when it leaves
-    /// the character (Main.cs:287-297); both are no-ops the second time.
+    /// the character (Main.cs:287-297); both are no-ops the second time. Never throws: it runs again on every retry
+    /// to leave, which must reach its limit whatever the game does.
     /// </summary>
     void StopSaving(GameSession session)
     {
@@ -324,7 +384,8 @@ public sealed partial class Permadeath : IFeature
             else session.Report(Name, "the game's autosave driver was not found; the save is protected by the cleared save id alone");
         }
         catch (Exception e) { session.Report(Name, $"stopping the autosave failed ({e.Message}); the save is protected by the cleared save id alone"); }
-        SaveManager.ClearActiveSaveId();
+        try { SaveManager.ClearActiveSaveId(); }
+        catch (Exception e) { session.Report(Name, $"clearing the active save id failed ({e.Message}): the game may still save this character"); }
     }
 
     static GameDriver? FindGameDriver(ModServices services)
@@ -383,23 +444,32 @@ public sealed partial class Permadeath : IFeature
 
     void StartLeaving(GameSession session, KillRun run)
     {
-        _notice = new Notice(run.CharacterName, run.Reason, run.DryRun, run.Problems.Count > 0);
+        _notice = new Notice(run.CharacterName, run.Reason, run.DryRun, run.Problems.Count > 0,
+            run.Undeletable != null ? run.SaveId : null, run.Undeletable);
         _phase = Phase.Leaving;
+        CountLeaveAttempt(run);
         AskForMainMenu(session, run);
     }
 
     void PumpLeave(GameSession session, KillRun run)
     {
         // the session ends (Stop) as soon as the game screen is gone
-        if (Environment.TickCount64 - run.LeaveAskedMs < LeaveRetryMs || run.GaveUp) return;
+        if (run.GaveUp || Environment.TickCount64 - run.LeaveAskedMs < LeaveRetryMs) return;
         if (run.LeaveAttempts >= LeaveAttempts)
         {
             run.GaveUp = true;
             session.Report(Name, "the game did not go back to the main menu: please close the game (this character can no longer be saved)");
             return;
         }
-        StopSaving(session);   // offline progress in between binds the autosave driver again (Main.cs:519-528)
+        CountLeaveAttempt(run);   // first: whatever throws below, the next try waits and the limit above is reached
+        StopSaving(session);      // offline progress in between binds the autosave driver again (Main.cs:519-528)
         AskForMainMenu(session, run);
+    }
+
+    static void CountLeaveAttempt(KillRun run)
+    {
+        run.LeaveAttempts++;
+        run.LeaveAskedMs = Environment.TickCount64;
     }
 
     /// <summary>
@@ -409,8 +479,6 @@ public sealed partial class Permadeath : IFeature
     /// </summary>
     void AskForMainMenu(GameSession session, KillRun run)
     {
-        run.LeaveAttempts++;
-        run.LeaveAskedMs = Environment.TickCount64;
         GameView view = session.View;
         if (!GodotObject.IsInstanceValid(view) || !view.IsInsideTree() || view.IsQueuedForDeletion()) return;   // already leaving
         try
