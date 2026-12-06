@@ -17,7 +17,7 @@ public sealed class RebalanceTableTests
         new(enemy, item, 0.5, 1, 2);
 
     static RebalanceBankMove GoodMove(string purchase = "MelvorBase:BankSpaceA1") =>
-        new(purchase, "MelvorBase:Attack", null);
+        new(purchase, "MelvorBase:Attack");
 
     static IReadOnlyList<string> ValidateDrops(params RebalanceDrop[] drops) =>
         new RebalanceTable(drops, Array.Empty<RebalanceBankMove>()).Validate();
@@ -83,34 +83,26 @@ public sealed class RebalanceTableTests
     public void Drop_DragonLanternLit_MatchesOwner() =>
         AssertDropRow("DragonLanternLit", 0.20, 25, 50, "GreenDragon", "BlueDragon", "RedDragon");
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AllChances_AboveZeroAndAtMostOne(bool test)
+    [Fact]
+    public void AllChances_AboveZeroAndAtMostOne()
     {
-        RebalanceTable table = test ? RebalanceTable.TestAdditions : RebalanceTable.Real;
-        Assert.All(table.Drops, d => Assert.True(d.Chance > 0 && d.Chance <= 1, $"{d}"));
+        Assert.All(RebalanceTable.Real.Drops, d => Assert.True(d.Chance > 0 && d.Chance <= 1, $"{d}"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AllQuantities_MinAtLeastOne_AndNotAboveMax(bool test)
+    [Fact]
+    public void AllQuantities_MinAtLeastOne_AndNotAboveMax()
     {
-        RebalanceTable table = test ? RebalanceTable.TestAdditions : RebalanceTable.Real;
-        Assert.All(table.Drops, d =>
+        Assert.All(RebalanceTable.Real.Drops, d =>
         {
             Assert.True(d.MinQuantity >= 1, $"{d}");
             Assert.True(d.MinQuantity <= d.MaxQuantity, $"{d}");
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NoEnemyHasTheSameItemTwice(bool testMode)
+    [Fact]
+    public void NoEnemyHasTheSameItemTwice()
     {
-        IReadOnlyList<RebalanceDrop> drops = RebalanceTable.Effective(testMode).Drops;
+        IReadOnlyList<RebalanceDrop> drops = RebalanceTable.Real.Drops;
         Assert.Equal(drops.Count, drops.Select(d => (d.EnemyId, d.ItemId)).Distinct().Count());
     }
 
@@ -143,124 +135,6 @@ public sealed class RebalanceTableTests
                 m => m.PurchaseId == $"{P}BankSpace{skill}{tier}");
             Assert.Equal(P + combatSkill, move.CombatSkillId);
         }
-    }
-
-    [Fact]
-    public void Real_HasNoLevelOverrides()
-    {
-        Assert.All(RebalanceTable.Real.BankMoves, m => Assert.Null(m.LevelOverride));
-    }
-
-    [Fact]
-    public void TestAdditions_AreTheTwoGolbinRolls()
-    {
-        Assert.Equal(
-            new[]
-            {
-                new RebalanceDrop(P + "Golbin", P + "DawnsteelBar", 1.0, 50, 50),
-                new RebalanceDrop(P + "Golbin", P + "SteelGloves", 0.5, 1, 1),
-            },
-            RebalanceTable.TestAdditions.Drops);
-    }
-
-    [Fact]
-    public void TestAdditions_AreLevel2OnTheEightTier1Purchases()
-    {
-        IReadOnlyList<RebalanceBankMove> moves = RebalanceTable.TestAdditions.BankMoves;
-
-        Assert.Equal(8, moves.Count);
-        Assert.All(moves, m =>
-        {
-            Assert.Equal(2, m.LevelOverride);
-            Assert.EndsWith("1", m.PurchaseId);
-            // Same purchase, same combat skill as the real table.
-            Assert.Contains(new RebalanceBankMove(m.PurchaseId, m.CombatSkillId, null), RebalanceTable.Real.BankMoves);
-        });
-        Assert.Empty(RebalanceTable.TestAdditions.Validate());
-    }
-
-    [Fact]
-    public void Effective_False_IsTheRealTable()
-    {
-        RebalanceTable t = RebalanceTable.Effective(false);
-        Assert.Equal(RebalanceTable.Real.Drops, t.Drops);
-        Assert.Equal(RebalanceTable.Real.BankMoves, t.BankMoves);
-    }
-
-    [Fact]
-    public void Effective_True_Has18Drops_24Moves_Level2OnTier1Only_AndValidatesClean()
-    {
-        RebalanceTable t = RebalanceTable.Effective(true);
-
-        Assert.Equal(18, t.Drops.Count);
-        Assert.Equal(RebalanceTable.Real.Drops.Concat(RebalanceTable.TestAdditions.Drops), t.Drops);
-        Assert.Equal(24, t.BankMoves.Count);
-
-        List<RebalanceBankMove> overridden = t.BankMoves.Where(m => m.LevelOverride is not null).ToList();
-        Assert.Equal(8, overridden.Count);
-        Assert.All(overridden, m =>
-        {
-            Assert.Equal(2, m.LevelOverride);
-            Assert.EndsWith("1", m.PurchaseId);
-        });
-        // Apart from the level override, the moves are the real ones.
-        Assert.Equal(RebalanceTable.Real.BankMoves, t.BankMoves.Select(m => m with { LevelOverride = null }));
-        Assert.Empty(t.Validate());
-    }
-
-    static RebalanceTable Moves(params RebalanceBankMove[] moves) => new(Array.Empty<RebalanceDrop>(), moves);
-
-    [Fact]
-    public void MergeAdditions_ReplacesAKnownPurchaseInPlace()
-    {
-        RebalanceTable merged = RebalanceTable.MergeAdditions(
-            Moves(GoodMove("P:A"), GoodMove("P:B"), GoodMove("P:C")),
-            Moves(GoodMove("P:B") with { LevelOverride = 2 }));
-
-        Assert.Equal(new[] { GoodMove("P:A"), GoodMove("P:B") with { LevelOverride = 2 }, GoodMove("P:C") }, merged.BankMoves);
-        Assert.Empty(merged.Validate());
-    }
-
-    [Fact]
-    public void MergeAdditions_AppendsAnUnknownPurchaseAtTheEnd()
-    {
-        RebalanceTable merged = RebalanceTable.MergeAdditions(
-            Moves(GoodMove("P:A"), GoodMove("P:B")),
-            Moves(GoodMove("P:Z"), GoodMove("P:A") with { LevelOverride = 5 }));
-
-        Assert.Equal(new[] { GoodMove("P:A") with { LevelOverride = 5 }, GoodMove("P:B"), GoodMove("P:Z") }, merged.BankMoves);
-        Assert.Empty(merged.Validate());
-    }
-
-    [Fact]
-    public void MergeAdditions_PutsAddedDropsAfterTheBaseDrops()
-    {
-        var baseTable = new RebalanceTable(new[] { GoodDrop(item: "P:X") }, Array.Empty<RebalanceBankMove>());
-        var additions = new RebalanceTable(new[] { GoodDrop(item: "P:Y") }, Array.Empty<RebalanceBankMove>());
-
-        Assert.Equal(new[] { GoodDrop(item: "P:X"), GoodDrop(item: "P:Y") },
-            RebalanceTable.MergeAdditions(baseTable, additions).Drops);
-    }
-
-    [Theory]
-    [InlineData("P:A")]   // a purchase the base names
-    [InlineData("P:Z")]   // a purchase the base does not name
-    public void MergeAdditions_KeepsAPurchaseTheAdditionsNameTwice_SoValidateReportsIt(string purchase)
-    {
-        RebalanceTable merged = RebalanceTable.MergeAdditions(
-            Moves(GoodMove("P:A"), GoodMove("P:B")),
-            Moves(GoodMove(purchase) with { LevelOverride = 2 }, GoodMove(purchase) with { LevelOverride = 3 }));
-
-        Assert.Equal(2, merged.BankMoves.Count(m => m.PurchaseId == purchase));
-        Assert.Contains(merged.Validate(), p => p.Contains("already moved"));
-    }
-
-    [Fact]
-    public void Effective_True_IsTheRealTableMergedWithTheTestAdditions()
-    {
-        RebalanceTable merged = RebalanceTable.MergeAdditions(RebalanceTable.Real, RebalanceTable.TestAdditions);
-        Assert.Equal(merged.Drops, RebalanceTable.Effective(true).Drops);
-        Assert.Equal(merged.BankMoves, RebalanceTable.Effective(true).BankMoves);
     }
 
     [Fact]
@@ -335,13 +209,6 @@ public sealed class RebalanceTableTests
     {
         IReadOnlyList<string> problems = ValidateMoves(GoodMove(), GoodMove() with { CombatSkillId = "MelvorBase:Magic" });
         Assert.Contains(problems, p => p.Contains("already moved"));
-    }
-
-    [Fact]
-    public void Validate_ReportsLevelOverrideBelowOne()
-    {
-        IReadOnlyList<string> problems = ValidateMoves(GoodMove() with { LevelOverride = 0 });
-        Assert.Contains(problems, p => p.Contains("level override"));
     }
 
     [Fact]

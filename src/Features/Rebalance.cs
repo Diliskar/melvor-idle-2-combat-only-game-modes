@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using CombatOnlyGameModes.Core;
 
@@ -11,8 +10,6 @@ namespace CombatOnlyGameModes.Features;
 /// screen or the button in the status window): a combat-only character with it on gets the added enemy drops and the
 /// re-pointed bank-slot requirements of <see cref="RebalanceTable"/>. With it off nothing in the game data is touched.
 /// It is read once when the character opens, so a change applies the next time the character is opened.
-/// <c>rebalance.test</c> in the mod folder (honoured only for a character whose Rebalance is on) is a developer tool
-/// that adds the test table on top.
 ///
 /// Runs after the RequirementRelaxer, which does not visit shop purchases (RelaxShopRequirements is false). A missing
 /// enemy, item, purchase, skill or game member skips that one entry or sub-step and is reported; nothing throws out
@@ -21,8 +18,6 @@ namespace CombatOnlyGameModes.Features;
 /// </summary>
 public sealed partial class Rebalance : IFeature
 {
-    const string TestMarker = "rebalance.test";
-
     /// <summary>How many skipped ids a status line names; the log has all of them.</summary>
     const int ShownSkips = 3;
 
@@ -63,13 +58,9 @@ public sealed partial class Rebalance : IFeature
             return;
         }
 
-        string folder = session.Services.Ctx.Directory;
-        bool testMode = File.Exists(Path.Combine(folder, TestMarker));
-        session.Report(Name, testMode ? $"on, TEST MODE ({TestMarker} found)" : "on");
-        if (!testMode && NearMissLine(session, folder, TestMarker) is { } testNearMiss)
-            session.Report(Name, testNearMiss);
+        session.Report(Name, "on");
 
-        RebalanceTable table = RebalanceTable.Effective(testMode);
+        RebalanceTable table = RebalanceTable.Real;
         IReadOnlyList<string> problems = table.Validate();
         if (problems.Count > 0)
         {
@@ -90,29 +81,6 @@ public sealed partial class Rebalance : IFeature
         {
             session.Report(Name, $"{what} FAILED (see log): {e.Message}");
             session.Log($"{Name}: {what} failed: {e}");
-        }
-    }
-
-    /// <summary>
-    /// When the marker is missing but a file named like it with something after it is there (Explorer hiding a
-    /// ".txt" extension makes <c>rebalance.test.txt</c>), a line saying so; else null. Only the exact name counts:
-    /// the file names are permanent. Never throws: a folder that cannot be listed gives null.
-    /// </summary>
-    string? NearMissLine(GameSession session, string folder, string marker)
-    {
-        try
-        {
-            string? found = Directory.EnumerateFiles(folder, marker + ".*")
-                .Select(Path.GetFileName)
-                .FirstOrDefault(n => n is not null && !string.Equals(n, marker, StringComparison.OrdinalIgnoreCase));
-            if (found is null) return null;
-            return $"found {found}: the file must be named exactly {marker}" +
-                $" (Windows may be hiding a {Path.GetExtension(found)} extension)";
-        }
-        catch (Exception e)
-        {
-            session.Log($"{Name}: could not list {folder} to look for a misnamed {marker}: {e}");
-            return null;
         }
     }
 

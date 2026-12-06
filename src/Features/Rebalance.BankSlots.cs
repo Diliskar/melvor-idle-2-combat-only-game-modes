@@ -11,7 +11,7 @@ namespace CombatOnlyGameModes.Features;
 
 /// <summary>
 /// The re-pointed bank slots: a purchase's one Level requirement on a non-combat skill is replaced by a Level
-/// requirement on a combat skill (same level unless the table overrides it, same IsOr). LevelCondition's skill is
+/// requirement on a combat skill (same level, same IsOr). LevelCondition's skill is
 /// get-only, so the condition object is replaced inside its group, which the shop checks when buying
 /// (decomp GamesByMalcs.Melvor2.Components.Shop\ShopComponent.cs:447-449) and the shop panel binds
 /// (Entities.Shop\ShopPurchaseView.cs:195-200).
@@ -72,23 +72,18 @@ public sealed partial class Rebalance
         LevelCondition[] onNonCombat = levels.Where(l => l.Component?.Entity is { } e && nonCombat.Contains(e)).ToArray();
         LevelCondition[] onTarget = levels.Where(l => l.Component?.Entity?.Id == move.CombatSkillId).ToArray();
 
-        // Already moved (a second Start on the same data): the level is the override, or with no override any level,
-        // because the original level was kept when it was moved.
+        // Already moved (a second Start on the same data); the level was kept when it was moved, so any level counts.
         if (onNonCombat.Length == 0 && onTarget.Length == 1)
         {
-            if (move.LevelOverride is not int wanted || onTarget[0].Level == wanted)
-            {
-                alreadyThere++;
-                return null;
-            }
-            return $"already on {move.CombatSkillId}, but at level {onTarget[0].Level} instead of {wanted}";
+            alreadyThere++;
+            return null;
         }
         if (onNonCombat.Length != 1)
             return $"{onNonCombat.Length} level requirements on a non-combat skill, expected exactly 1";
 
         LevelCondition original = onNonCombat[0];
         // decomp GamesByMalcs.Melvor2.Components.Experience\LevelCondition.cs:154 (public constructor)
-        var replacement = new LevelCondition(move.LevelOverride ?? original.Level, component, original.IsOr);
+        var replacement = new LevelCondition(original.Level, component, original.IsOr);
         string? error = s_surgery!.Replace(group, original, replacement);
         if (error is not null) return error;
         moved++;
