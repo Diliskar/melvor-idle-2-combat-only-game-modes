@@ -32,7 +32,7 @@ public sealed partial class Rebalance
         }
         if (s_surgery is null)
         {
-            session.Report(Name, $"bank slots DISABLED, game members missing: {s_surgeryMissing}. The game was updated?");
+            session.Report(Name, $"bank slots DISABLED, game members missing: {s_surgeryMissing}. {GameUpdated}");
             return;
         }
 
@@ -43,14 +43,14 @@ public sealed partial class Rebalance
         var nonCombat = new HashSet<IGameEntity>(session.NonCombatSkills, ReferenceEqualityComparer.Instance);
 
         int moved = 0, alreadyThere = 0;
-        var skipped = new List<string>();
+        var skipped = new List<(string Label, string Reason)>();
         foreach (RebalanceBankMove move in moves)
         {
             string? reason;
             try { reason = Move(session, move, combatSkills, nonCombat, ref moved, ref alreadyThere); }
             catch (Exception e) { reason = $"failed: {e}"; }
             if (reason is null) continue;
-            skipped.Add(move.PurchaseId);
+            skipped.Add((move.PurchaseId, reason));
             session.Log($"{Name}: bank slot {move.PurchaseId} -> {move.CombatSkillId} skipped: {reason}");
         }
         session.Report(Name, Summary(moved, "bank slots re-pointed", alreadyThere, skipped));
@@ -61,8 +61,8 @@ public sealed partial class Rebalance
         HashSet<IGameEntity> nonCombat, ref int moved, ref int alreadyThere)
     {
         // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200
-        if (!session.Game.Data.TryGetObject<ShopPurchase>(move.PurchaseId, out ShopPurchase? purchase)) return "no such purchase";
-        if (!combatSkills.TryGetValue(move.CombatSkillId, out ExperienceComponent? component)) return "no such combat skill";
+        if (!session.Game.Data.TryGetObject<ShopPurchase>(move.PurchaseId, out ShopPurchase? purchase)) return Missing("purchase");
+        if (!combatSkills.TryGetValue(move.CombatSkillId, out ExperienceComponent? component)) return Missing("combat skill");
 
         // decomp GamesByMalcs.Melvor2.Entities.Shop\ShopPurchase.cs:47-48, 118-127: lazy, null if the lazy pass did not run.
         ConditionGroup? group = purchase.Requirements;

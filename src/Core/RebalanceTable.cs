@@ -89,7 +89,7 @@ public sealed class RebalanceTable
         },
         s_bankSkillMap.Select(m => Move(m.Skill, 1, m.CombatSkill, 2)));
 
-    static readonly RebalanceTable s_effectiveTest = Merge(Real, TestAdditions);
+    static readonly RebalanceTable s_effectiveTest = MergeAdditions(Real, TestAdditions);
 
     /// <summary>
     /// The table to apply: <see cref="Real"/>, or in test mode the real drops followed by the test drops, and the
@@ -133,19 +133,31 @@ public sealed class RebalanceTable
         return problems;
     }
 
-    static RebalanceTable Merge(RebalanceTable baseTable, RebalanceTable additions)
+    /// <summary>
+    /// <paramref name="baseTable"/> with <paramref name="additions"/> on top: the base drops followed by the added
+    /// drops; the base bank moves in their order, each one the additions also name replaced in place by the added
+    /// version, then the added moves for purchases the base does not name, in the additions' order. Nothing is
+    /// dropped: an addition that names a purchase twice puts both moves in the result, so <see cref="Validate"/>
+    /// reports the duplicate instead of one of them silently winning. Used by <see cref="Effective"/>.
+    /// </summary>
+    public static RebalanceTable MergeAdditions(RebalanceTable baseTable, RebalanceTable additions)
     {
-        var overrides = new Dictionary<string, RebalanceBankMove>();
-        foreach (RebalanceBankMove m in additions.BankMoves) overrides[m.PurchaseId] = m;
+        var added = new Dictionary<string, List<RebalanceBankMove>>();
+        foreach (RebalanceBankMove m in additions.BankMoves)
+        {
+            string id = m.PurchaseId ?? "";
+            if (!added.TryGetValue(id, out List<RebalanceBankMove>? list)) added[id] = list = new List<RebalanceBankMove>();
+            list.Add(m);
+        }
 
         var moves = new List<RebalanceBankMove>();
         foreach (RebalanceBankMove m in baseTable.BankMoves)
         {
-            if (overrides.Remove(m.PurchaseId, out RebalanceBankMove? replacement)) moves.Add(replacement);
+            if (added.Remove(m.PurchaseId ?? "", out List<RebalanceBankMove>? replacements)) moves.AddRange(replacements);
             else moves.Add(m);
         }
-        // Test moves on purchases the real table does not name (none today) are added after the real ones.
-        moves.AddRange(additions.BankMoves.Where(m => overrides.ContainsKey(m.PurchaseId)));
+        // Added moves on purchases the base does not name (none in the test table today) go after the base ones.
+        moves.AddRange(additions.BankMoves.Where(m => added.ContainsKey(m.PurchaseId ?? "")));
 
         return new RebalanceTable(baseTable.Drops.Concat(additions.Drops), moves);
     }

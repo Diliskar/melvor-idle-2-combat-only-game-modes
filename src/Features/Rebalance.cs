@@ -25,6 +25,17 @@ public sealed partial class Rebalance : IFeature
     /// <summary>How many skipped ids a status line names; the log has all of them.</summary>
     const int ShownSkips = 3;
 
+    /// <summary>
+    /// Ends every line about a game member or id that is not there, so the log can be searched for it (AGENTS.md,
+    /// "Verifying a change").
+    /// </summary>
+    const string GameUpdated = "The game was updated?";
+
+    /// <summary>A skip because an id from the table is not in the game data; the reason ends with <see cref="GameUpdated"/>.</summary>
+    static string Missing(string what) => $"no such {what}. {GameUpdated}";
+
+    static bool IsMissing(string reason) => reason.EndsWith(GameUpdated, StringComparison.Ordinal);
+
     public string Name => "Rebalance";
 
     public bool AppliesTo(GameMode mode) => mode.IsCombatOnly();
@@ -47,12 +58,15 @@ public sealed partial class Rebalance : IFeature
         if (!File.Exists(Path.Combine(folder, EnabledMarker)))
         {
             session.Report(Name, "off");
-            session.Report(Name, $"to turn it on, create an empty file {EnabledMarker} in the mod folder and reopen the character");
+            session.Report(Name, NearMissLine(session, folder, EnabledMarker)
+                ?? $"to turn it on, create an empty file {EnabledMarker} in the mod folder and reopen the character");
             return;
         }
 
         bool testMode = File.Exists(Path.Combine(folder, TestMarker));
         session.Report(Name, testMode ? $"on, TEST MODE ({TestMarker} found)" : "on");
+        if (!testMode && NearMissLine(session, folder, TestMarker) is { } testNearMiss)
+            session.Report(Name, testNearMiss);
 
         RebalanceTable table = RebalanceTable.Effective(testMode);
         IReadOnlyList<string> problems = table.Validate();
@@ -78,14 +92,41 @@ public sealed partial class Rebalance : IFeature
         }
     }
 
-    /// <summary>"N {what}" plus "already in place" and the skipped entries, shortened; every skip is in the log already.</summary>
-    static string Summary(int done, string what, int alreadyThere, IReadOnlyList<string> skipped)
+    /// <summary>
+    /// When the marker is missing but a file named like it with something after it is there (Explorer hiding a
+    /// ".txt" extension makes <c>rebalance.enabled.txt</c>), a line saying so; else null. Only the exact name counts:
+    /// the file names are permanent. Never throws: a folder that cannot be listed gives null.
+    /// </summary>
+    string? NearMissLine(GameSession session, string folder, string marker)
+    {
+        try
+        {
+            string? found = Directory.EnumerateFiles(folder, marker + ".*")
+                .Select(Path.GetFileName)
+                .FirstOrDefault(n => n is not null && !string.Equals(n, marker, StringComparison.OrdinalIgnoreCase));
+            if (found is null) return null;
+            return $"found {found}: the file must be named exactly {marker}" +
+                $" (Windows may be hiding a {Path.GetExtension(found)} extension)";
+        }
+        catch (Exception e)
+        {
+            session.Log($"{Name}: could not list {folder} to look for a misnamed {marker}: {e}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// "N {what}" plus "already in place" and the skipped entries, shortened; every skip is in the log already. Ends
+    /// with <see cref="GameUpdated"/> when an entry was skipped because an id is not in the game data.
+    /// </summary>
+    static string Summary(int done, string what, int alreadyThere, IReadOnlyList<(string Label, string Reason)> skipped)
     {
         string line = $"{done} {what}";
         if (alreadyThere > 0) line += $" ({alreadyThere} already in place)";
         if (skipped.Count == 0) return line + ", nothing skipped";
-        string shown = string.Join(", ", skipped.Take(ShownSkips));
+        string shown = string.Join(", ", skipped.Take(ShownSkips).Select(s => s.Label));
         if (skipped.Count > ShownSkips) shown += $", +{skipped.Count - ShownSkips} more (see log)";
-        return line + $", {skipped.Count} skipped: {shown}";
+        line += $", {skipped.Count} skipped: {shown}";
+        return skipped.Any(s => IsMissing(s.Reason)) ? $"{line}. {GameUpdated}" : line;
     }
 }

@@ -20,7 +20,9 @@ namespace CombatOnlyGameModes.Features;
 public sealed partial class Rebalance
 {
     // Looked up once per game run; null = the drops sub-step is disabled.
-    static FieldInfo? s_itemTables;
+    // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:67 (private List<ItemDropTableChance> _itemTables)
+    static PrivateField<CombatDrops, List<ItemDropTableChance>>? s_itemTables;
+    static string? s_itemTablesMissing;
     static bool s_dropsLookedUp;
 
     /// <summary>
@@ -33,41 +35,62 @@ public sealed partial class Rebalance
     {
         if (!s_dropsLookedUp)
         {
-            // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:67 (private List<ItemDropTableChance>
-            // _itemTables); :91 the public ItemTables is _itemTables.AsReadOnly(), a live wrapper of the same list.
-            FieldInfo? field = typeof(CombatDrops).GetField("_itemTables", BindingFlags.Instance | BindingFlags.NonPublic);
-            s_itemTables = field is not null && field.FieldType == typeof(List<ItemDropTableChance>) ? field : null;
+            s_itemTables = PrivateField<CombatDrops, List<ItemDropTableChance>>.Find("_itemTables", out s_itemTablesMissing);
             s_dropsLookedUp = true;
         }
         if (s_itemTables is null)
         {
-            session.Report(Name, "drops DISABLED, game member missing: CombatDrops._itemTables. The game was updated?");
+            session.Report(Name, $"drops DISABLED, game member missing: {s_itemTablesMissing}. {GameUpdated}");
+            return;
+        }
+
+        HashSet<CombatDrops> shared;
+        try { shared = SharedDrops(session); }
+        catch (Exception e)   // without the scan a shared drops object could not be told apart: add nothing
+        {
+            session.Report(Name, $"drops DISABLED, could not read the enemies to check for shared drops: {e.Message}");
+            session.Log($"{Name}: reading the Enemy registry failed: {e}");
             return;
         }
 
         int added = 0, alreadyThere = 0;
-        var skipped = new List<string>();
-        // Which enemy each drops object belongs to in this pass, to never add to an object two enemies share.
-        var owners = new Dictionary<CombatDrops, string>(ReferenceEqualityComparer.Instance);
+        var skipped = new List<(string Label, string Reason)>();
         foreach (RebalanceDrop drop in drops)
         {
             string label = $"{drop.EnemyId} -> {drop.ItemId}";
             string? reason;
-            try { reason = AddDrop(session, drop, owners, ref added, ref alreadyThere); }
+            try { reason = AddDrop(session, drop, shared, ref added, ref alreadyThere); }
             catch (Exception e) { reason = $"failed: {e}"; }
             if (reason is null) continue;
-            skipped.Add(label);
+            skipped.Add((label, reason));
             session.Log($"{Name}: drop {label} skipped: {reason}");
         }
         session.Report(Name, Summary(added, "drops added", alreadyThere, skipped));
     }
 
+    /// <summary>
+    /// The drops objects that more than one enemy of the registry uses (the shared placeholder among them, if any
+    /// enemy has it). Adding a table to one of them would add it to every enemy that shares it.
+    /// </summary>
+    static HashSet<CombatDrops> SharedDrops(GameSession session)
+    {
+        var seen = new HashSet<CombatDrops>(ReferenceEqualityComparer.Instance);
+        var shared = new HashSet<CombatDrops>(ReferenceEqualityComparer.Instance);
+        // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:202-205; Enemy.cs:171 (Drops)
+        foreach (Enemy enemy in session.Game.Data.GetDataRegistryOutput<Enemy>().GetAllObjects())
+        {
+            CombatDrops? drops = enemy.Drops;
+            if (drops is not null && !seen.Add(drops)) shared.Add(drops);
+        }
+        return shared;
+    }
+
     /// <summary>Null when the drop was added or is already there; otherwise why it was skipped (nothing changed).</summary>
-    string? AddDrop(GameSession session, RebalanceDrop drop, Dictionary<CombatDrops, string> owners, ref int added, ref int alreadyThere)
+    string? AddDrop(GameSession session, RebalanceDrop drop, HashSet<CombatDrops> shared, ref int added, ref int alreadyThere)
     {
         // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200
-        if (!session.Game.Data.TryGetObject<Enemy>(drop.EnemyId, out Enemy? enemy)) return "no such enemy";
-        if (!session.Game.Data.TryGetObject<Item>(drop.ItemId, out Item? item)) return "no such item";
+        if (!session.Game.Data.TryGetObject<Enemy>(drop.EnemyId, out Enemy? enemy)) return Missing("enemy");
+        if (!session.Game.Data.TryGetObject<Item>(drop.ItemId, out Item? item)) return Missing("item");
 
         // decomp GamesByMalcs.Melvor2.Entities.Combat\Enemy.cs:171
         CombatDrops? enemyDrops = enemy.Drops;
@@ -75,11 +98,11 @@ public sealed partial class Rebalance
         // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:71: one instance shared by every object
         // without drops of its own. Adding to it would add the drop to all of them.
         if (ReferenceEquals(enemyDrops, CombatDrops.Placeholder)) return "the enemy uses the shared placeholder drops";
-        if (owners.TryGetValue(enemyDrops, out string? owner) && owner != drop.EnemyId)
-            return $"the enemy shares its drops object with {owner}";
-        owners[enemyDrops] = drop.EnemyId;
+        if (shared.Contains(enemyDrops)) return "the enemy shares its drops object with another enemy";
 
-        var tables = (List<ItemDropTableChance>)s_itemTables!.GetValue(enemyDrops)!;
+        // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:67 (_itemTables); :91 the public ItemTables
+        // is _itemTables.AsReadOnly(), a live wrapper of the same list, so what is added here is rolled and shown.
+        List<ItemDropTableChance> tables = s_itemTables!.Read(enemyDrops);
         foreach (ItemDropTableChance existing in tables)
         {
             if (s_addedTables.TryGetValue(existing, out RebalanceDrop? mine) && mine == drop)
@@ -98,5 +121,40 @@ public sealed partial class Rebalance
         s_addedTables.AddOrUpdate(table, drop);
         added++;
         return null;
+    }
+
+    /// <summary>
+    /// A private instance field of a game type, found by name and checked for its exact type, in the style of
+    /// <see cref="ConditionGroupSurgery"/>. Each use names the decompiled file and line it relies on.
+    /// </summary>
+    sealed class PrivateField<TOwner, TField> where TOwner : class where TField : class
+    {
+        readonly FieldInfo _field;
+        readonly string _member;
+
+        PrivateField(FieldInfo field, string member)
+        {
+            _field = field;
+            _member = member;
+        }
+
+        /// <summary>Null when the field is not there or has another type; <paramref name="missing"/> then names it.</summary>
+        public static PrivateField<TOwner, TField>? Find(string name, out string? missing)
+        {
+            string member = $"{typeof(TOwner).Name}.{name}";
+            FieldInfo? field = typeof(TOwner).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field is null || field.FieldType != typeof(TField))
+            {
+                missing = member;
+                return null;
+            }
+            missing = null;
+            return new PrivateField<TOwner, TField>(field, member);
+        }
+
+        /// <summary>The field's value; a null value throws the same clear error as a missing member.</summary>
+        public TField Read(TOwner target) =>
+            _field.GetValue(target) as TField
+            ?? throw new GameMemberMissingException(_member, "its value is null");
     }
 }

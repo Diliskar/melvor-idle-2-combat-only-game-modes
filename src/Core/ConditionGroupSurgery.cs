@@ -20,9 +20,10 @@ namespace CombatOnlyGameModes.Core;
 ///
 /// For a listening owner the swap therefore: unsubscribes the owner's handler from the original (otherwise a
 /// later Met from the original, e.g. the quest being claimed, would be counted on top and break the count),
-/// puts the replacement in the list, subscribes the handler to it (a no-op, keeps OnEventUnsubscribed
-/// symmetric), recomputes <c>_metCount</c> with the owner's own ComputeMetCount (ConditionGroup.cs:170,
-/// OrConditionGroup.cs:120) and, if AllMet / AnyMet flipped, raises it through the private event's backing field
+/// puts the replacement in the list, subscribes the handler to it (for a replacement that can change, such as a
+/// LevelCondition, this is what lets the group hear it become met; for one that never changes, such as
+/// WaivedCondition, it only keeps OnEventUnsubscribed symmetric), recomputes <c>_metCount</c> with the owner's own
+/// ComputeMetCount (ConditionGroup.cs:170, OrConditionGroup.cs:120) and, if AllMet / AnyMet flipped, raises it through the private event's backing field
 /// (ConditionGroup.cs:78, OrConditionGroup.cs:67). An OR group raising AnyMet reaches the outer group's
 /// ConditionMetHandler, which updates its own count and raises AllMet the normal way.
 /// </summary>

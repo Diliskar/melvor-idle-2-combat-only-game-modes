@@ -9,8 +9,9 @@ characters made before the mod was installed are Standard.
   can be trained. The 17 other skills are locked and hidden: they give no XP and cannot be started.
   Requirements that need a non-combat skill are relaxed (121 of them, on items, equipment slots, combat, slayer
   and dark areas, dungeons, enemies, prayers and one spellbook). Combat skill requirements stay as they are, and
-  Shop purchase requirements are NOT changed (see REBALANCE for the one exception). A new character starts with 30 Shrimp and 1 Stone Sword in the bank,
-  and the Combat, Bank, Shop, Quests and Completion Log pages are unlocked from the start.
+  Shop purchase requirements are NOT changed (see REBALANCE for the one exception). A new character starts with
+  30 Shrimp and 1 Stone Sword in the bank, and the Combat, Bank, Shop, Quests and Completion Log pages are
+  unlocked from the start.
 - Hardcore Combat Only: Combat Only with permadeath. When the character dies, its save is deleted and you are
   sent back to the main menu with a notice. Read WARNINGS below first.
 
@@ -48,6 +49,8 @@ skill instead, same price: Woodcutting -> Attack, Firemaking -> Strength, Fishin
 Hitpoints, Mining -> Ranged, Smithing -> Magic, Crafting -> Prayer, Fletching -> Slayer. All other Shop
 requirements stay as they are, and Agility stays locked.
 Turning it off keeps bank slots already bought and items already dropped; only new ones stop.
+Offline progress (the time the game was closed, worked out when you open the character) always uses the game's
+normal drops, every time; the extra drops only come while you play.
 The Rebalance switch has not been tested in the game yet.
 
 =============================== WARNINGS ===============================

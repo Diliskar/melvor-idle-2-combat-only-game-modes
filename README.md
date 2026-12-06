@@ -31,9 +31,8 @@ and the log show.
   Astrology event counts drop to 0, and "complete quest" conditions on main quests after the first are swapped for
   an always-met condition. In 0.11.8-alpha.1 this relaxes 121 requirements. Combat-skill requirements are kept,
   and **Shop requirements are deliberately left unchanged** (the optional Rebalance switch moves some bank-slot
-  requirements, see below). The full list is written to
-  `relaxed-requirements.txt` in the mod folder each time a character opens. Nothing is saved: every opened
-  character gets freshly loaded game data.
+  requirements, see below). The full list is written to `relaxed-requirements.txt` in the mod folder each time a
+  character opens. Nothing is saved: every opened character gets freshly loaded game data.
 - **Rebalance** (Combat Only, Hardcore, off unless switched on): extra enemy drops and bank-slot purchases tied to
   combat skills instead of non-combat ones. See [Rebalance](#rebalance-optional) below.
 - **Starting items** (Combat Only, Hardcore): a new character gets 30 Shrimp and 1 Stone Sword in its bank, once,
@@ -83,8 +82,9 @@ combat skill instead; price and slots are unchanged. That makes 24 purchases, 60
 
 The other bank-slot purchases and every other Shop requirement stay as the game defines them, and Agility stays
 locked. Nothing of this is saved by the mod: turning the switch off keeps the bank slots already bought and the
-items already dropped, but no new ones come. The first offline progress computed when a character loads uses the
-game's normal drops. The Rebalance switch has not been tested in the game yet.
+items already dropped, but no new ones come. The switch is applied only once a character is open, after the game
+has worked out the progress made while the game was closed: that offline progress always uses the game's normal
+drops, every time a character is opened. The Rebalance switch has not been tested in the game yet.
 
 ## How the mode is stored
 
@@ -138,12 +138,12 @@ only inside this repository.
 ## Game updates
 
 The mod relies on private parts of the game, read by reflection: the active save id, the layout of the
-new-character screen, the internals of requirement conditions and condition groups, the enemies' drop tables, the page and sidebars of the
-game view, the autosave driver, and the save sources' delete and main-menu methods. Every use names the
-decompiled file and line it depends on. When a game update removes or changes one of them, the part of the mod
-that needs it switches itself off and says so in the status window and the log: for example new characters
-become Standard when the picker cannot be placed, a condition type stops being relaxed, or Permadeath deletes
-nothing and tells the player. Check the status window after every game update.
+new-character screen, the internals of requirement conditions and condition groups, the enemies' drop tables,
+the page and sidebars of the game view, the autosave driver, and the save sources' delete and main-menu methods.
+Every use names the decompiled file and line it depends on. When a game update removes or changes one of them,
+the part of the mod that needs it switches itself off and says so in the status window and the log: for example
+new characters become Standard when the picker cannot be placed, a condition type stops being relaxed, or
+Permadeath deletes nothing and tells the player. Check the status window after every game update.
 
 ## Limitations
 

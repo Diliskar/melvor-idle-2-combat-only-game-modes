@@ -208,6 +208,61 @@ public sealed class RebalanceTableTests
         Assert.Empty(t.Validate());
     }
 
+    static RebalanceTable Moves(params RebalanceBankMove[] moves) => new(Array.Empty<RebalanceDrop>(), moves);
+
+    [Fact]
+    public void MergeAdditions_ReplacesAKnownPurchaseInPlace()
+    {
+        RebalanceTable merged = RebalanceTable.MergeAdditions(
+            Moves(GoodMove("P:A"), GoodMove("P:B"), GoodMove("P:C")),
+            Moves(GoodMove("P:B") with { LevelOverride = 2 }));
+
+        Assert.Equal(new[] { GoodMove("P:A"), GoodMove("P:B") with { LevelOverride = 2 }, GoodMove("P:C") }, merged.BankMoves);
+        Assert.Empty(merged.Validate());
+    }
+
+    [Fact]
+    public void MergeAdditions_AppendsAnUnknownPurchaseAtTheEnd()
+    {
+        RebalanceTable merged = RebalanceTable.MergeAdditions(
+            Moves(GoodMove("P:A"), GoodMove("P:B")),
+            Moves(GoodMove("P:Z"), GoodMove("P:A") with { LevelOverride = 5 }));
+
+        Assert.Equal(new[] { GoodMove("P:A") with { LevelOverride = 5 }, GoodMove("P:B"), GoodMove("P:Z") }, merged.BankMoves);
+        Assert.Empty(merged.Validate());
+    }
+
+    [Fact]
+    public void MergeAdditions_PutsAddedDropsAfterTheBaseDrops()
+    {
+        var baseTable = new RebalanceTable(new[] { GoodDrop(item: "P:X") }, Array.Empty<RebalanceBankMove>());
+        var additions = new RebalanceTable(new[] { GoodDrop(item: "P:Y") }, Array.Empty<RebalanceBankMove>());
+
+        Assert.Equal(new[] { GoodDrop(item: "P:X"), GoodDrop(item: "P:Y") },
+            RebalanceTable.MergeAdditions(baseTable, additions).Drops);
+    }
+
+    [Theory]
+    [InlineData("P:A")]   // a purchase the base names
+    [InlineData("P:Z")]   // a purchase the base does not name
+    public void MergeAdditions_KeepsAPurchaseTheAdditionsNameTwice_SoValidateReportsIt(string purchase)
+    {
+        RebalanceTable merged = RebalanceTable.MergeAdditions(
+            Moves(GoodMove("P:A"), GoodMove("P:B")),
+            Moves(GoodMove(purchase) with { LevelOverride = 2 }, GoodMove(purchase) with { LevelOverride = 3 }));
+
+        Assert.Equal(2, merged.BankMoves.Count(m => m.PurchaseId == purchase));
+        Assert.Contains(merged.Validate(), p => p.Contains("already moved"));
+    }
+
+    [Fact]
+    public void Effective_True_IsTheRealTableMergedWithTheTestAdditions()
+    {
+        RebalanceTable merged = RebalanceTable.MergeAdditions(RebalanceTable.Real, RebalanceTable.TestAdditions);
+        Assert.Equal(merged.Drops, RebalanceTable.Effective(true).Drops);
+        Assert.Equal(merged.BankMoves, RebalanceTable.Effective(true).BankMoves);
+    }
+
     [Fact]
     public void StaticTables_CannotBeChangedByACaller()
     {
