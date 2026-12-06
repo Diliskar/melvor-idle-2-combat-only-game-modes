@@ -23,19 +23,22 @@ touching the Godot scene tree, and reading private members by reflection.
 
 | Path | Purpose |
 |:--|:--|
-| `src/Mod.cs` | `IMod` entry point; registers the features in order: RequirementRelaxer, SkillLock, StartingItems, Permadeath |
+| `src/Mod.cs` | `IMod` entry point; registers the features in order: RequirementRelaxer, Rebalance, SkillLock, StartingItems, Permadeath |
 | `src/Core/GameMode.cs` | The mode enum and helpers. Pure (no Godot/game types) |
 | `src/Core/ModeStore.cs` | `modes.json`: character → mode, save ids, death mark. Pure; unit-tested |
 | `src/Core/SessionWatcher.cs` | Detects a character opening/closing (`Main.StateChanged`), resolves its mode, runs the features |
 | `src/Core/GameSession.cs`, `IFeature.cs`, `ModServices.cs` | The contract every feature is written against |
 | `src/Core/Reflect.cs` | Reflection helpers that fail with a clear "game was updated?" error |
+| `src/Core/ConditionGroupSurgery.cs` | Replaces one condition inside a `ConditionGroup`, keeping a listening group consistent. Used by RequirementRelaxer and Rebalance |
+| `src/Core/RebalanceTable.cs` | The Rebalance drops and bank-slot moves (and the test-mode additions) as data, with `Validate()`. Pure; unit-tested |
 | `src/Ui/ModePicker.cs` | The "Game mode" row on the new-character screen |
 | `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1) |
 | `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, pages unlocked |
 | `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
+| `src/Features/Rebalance*.cs` | The optional "Rebalance" switch: adds the enemy drops and re-points the bank-slot requirements of `RebalanceTable` |
 | `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
 | `src/Features/Permadeath*.cs` | Death detection, the guarded delete, the main-menu sweep, the death notice |
-| `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs` and `ModeStore.cs` (linked source files) |
+| `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs`, `ModeStore.cs` and `RebalanceTable.cs` (linked source files) |
 
 ## Build, test, package
 
@@ -84,11 +87,12 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
 - A character is keyed by its creation date (`MelvorBase:CharacterCreationDate`, stored inside the save), not by
   save id, so copies and restored backups share a character's mode and fate.
 - `modes.json` is the only record of each character's mode. Its JSON keys, the file names in the mod folder
-  (`modes.json`, `modes.json.lock`, `relaxed-requirements.txt`, `permadeath.dryrun`) and the folder/DLL name
-  `CombatOnlyGameModes` are permanent once released: changing them orphans players' characters.
+  (`modes.json`, `modes.json.lock`, `relaxed-requirements.txt`, `permadeath.dryrun`, `rebalance.enabled`) and the
+  folder/DLL name `CombatOnlyGameModes` are permanent once released: changing them orphans players' characters.
 - A write that did not reach the disk is rolled back and reported to the caller. A session never runs in a mode
   that is not on disk.
-- `ModeStore.cs` and `GameMode.cs` must stay free of Godot, game and loader types so the tests can link them.
+- `ModeStore.cs`, `GameMode.cs` and `RebalanceTable.cs` must stay free of Godot, game and loader types so the
+  tests can link them.
   New pure logic gets unit tests.
 
 ### Players' saves
@@ -106,15 +110,30 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
 ## Design decisions already made (do not undo without the owner)
 
 - Shop purchase requirements are **not** relaxed (`RelaxShopRequirements = false` in `RequirementRelaxer.cs`).
-  The Shop page itself stays visible. Shop balance is an open design question for the owner.
+  The Shop page itself stays visible. The only shop change is the bank-slot part of the Rebalance switch below.
 - Relaxed condition types: `Level`, `AgilityTechniqueLevel`, `AstrologyEventStatistic` on a non-combat skill
   (threshold lowered in place), and `QuestComplete` on regular areas and enemies except quest MQ1 (waived).
   Untouched: combat-skill requirements, `QuestStepActive`, item-equipped gates, shop purchases, `DemoLocked`.
 - Still locked on purpose: Stonehopper Cave (Gas Mask is craft-only) and quest-step-only content.
 - Offline deaths count for Hardcore.
 - The mode picker is a row above the Begin button, shown after the game's own mode panel is selected.
-- Names: display name "Combat Only Game Modes"; status-window labels "Requirements", "Skill lock",
+- Names: display name "Combat Only Game Modes"; status-window labels "Requirements", "Rebalance", "Skill lock",
   "Starting items", "Permadeath".
+- The owner's answer to the shop balance is the **Rebalance** switch: an empty file `rebalance.enabled` in the mod
+  folder, **off** by default (without the file nothing in the game data is touched). On, Combat Only and Hardcore
+  Combat Only characters get the drops and bank-slot moves of `RebalanceTable.cs`; the numbers there are the
+  owner's and change only with the owner. Turning it off keeps slots already bought and items already dropped.
+  - Every added drop is its own roll (a separate drop table on the enemy), so existing drop chances do not change.
+  - Bank slots: the three tiers of 8 non-combat skills move to the 8 combat skills, level and price unchanged:
+    Woodcutting → Attack, Firemaking → Strength, Fishing → Defence, Cooking → Hitpoints, Mining → Ranged,
+    Smithing → Magic, Crafting → Prayer, Fletching → Slayer. The other 27 skill-gated bank-slot purchases stay.
+  - `RelaxShopRequirements` stays `false`; the bank-slot moves are the only shop change. Agility stays locked,
+    including its shop.
+  - Mithril Bar and Elk Leather are deliberately left out (no combat source yet; on the owner's to-improve list).
+- `rebalance.test` is a developer tool, honoured only together with `rebalance.enabled`: it adds two rolls on the
+  Golbin (50 Dawnsteel Bars at 100%, 1 Steel Gloves at 50%) and lowers the eight tier-1 bank-slot moves to level
+  2, so a multi-roll enemy and a shop condition swap can be seen working on a new character. The status window
+  says `TEST MODE` while it is on. It is never packaged and not mentioned in the READMEs.
 
 ## Finding things out about the game
 

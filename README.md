@@ -30,9 +30,12 @@ and the log show.
   spellbooks and spells, slayer masters and loadout slots. Level requirements on non-combat skills drop to 1,
   Astrology event counts drop to 0, and "complete quest" conditions on main quests after the first are swapped for
   an always-met condition. In 0.11.8-alpha.1 this relaxes 121 requirements. Combat-skill requirements are kept,
-  and **Shop requirements are deliberately left unchanged**. The full list is written to
+  and **Shop requirements are deliberately left unchanged** (the optional Rebalance switch moves some bank-slot
+  requirements, see below). The full list is written to
   `relaxed-requirements.txt` in the mod folder each time a character opens. Nothing is saved: every opened
   character gets freshly loaded game data.
+- **Rebalance** (Combat Only, Hardcore, off unless switched on): extra enemy drops and bank-slot purchases tied to
+  combat skills instead of non-combat ones. See [Rebalance](#rebalance-optional) below.
 - **Starting items** (Combat Only, Hardcore): a new character gets 30 Shrimp and 1 Stone Sword in its bank, once,
   in its first session. They are added as a gift, not as found items, so they do not count in the Completion Log.
 - **Permadeath** (Hardcore only): a death is noticed through the combat death event and the death statistic,
@@ -43,6 +46,45 @@ and the log show.
   deleted again. Every delete checks on its own that the save belongs to a Hardcore character that died.
   An empty file named `permadeath.dryrun` in the mod folder turns this into a dry run: what would be deleted is
   logged, nothing is deleted or marked dead.
+
+## Rebalance (optional)
+
+Some things a Combat Only character needs can normally only be made with non-combat skills. The Rebalance switch
+adds a combat source for some of them. It is off by default. To turn it on, create an empty file named
+`rebalance.enabled` in the mod folder (`mods\CombatOnlyGameModes\`) and open the character again; to turn it off,
+delete the file. It applies to Combat Only and Hardcore Combat Only characters only; Standard characters never
+see it. The status window shows "on" or "off" under "Rebalance".
+
+Added drops. Each is a separate roll on the enemy, so the enemy's usual drops keep their chances:
+
+| Item | Dropped by | Chance | Quantity |
+|:--|:--|:--|:--|
+| Red Dragonhide Leather | Red Dragon | 8.2% | 1-2 |
+| Dawnsteel Bar | Sand Nomad, Sand Nomad Trapper, Sand Nomad Warrior, Sand Nomad Mage | 6% | 1-3 |
+| Adamantite Bar | Gas Ball | 6% | 1-3 |
+| Reinforced String | Murkwood Spider, Murkwood Trapper, Murkwood Spinner, Murkwood Broodlings, Murkwood Weaver | 10% | 3-5 |
+| Steel Gloves | Murkwood Trapper | 5.53% | 1 |
+| Caribou Leather | Nightwing | 17% | 2-3 |
+| Dragon Lantern (Lit) | Green Dragon, Blue Dragon, Red Dragon | 20% | 25-50 |
+
+Bank slots. The three bank-slot purchases of eight non-combat skills (level 20, 50 and 85) need the same level in a
+combat skill instead; price and slots are unchanged. That makes 24 purchases, 600 slots:
+
+| Bank slots of | Now need |
+|:--|:--|
+| Woodcutting | Attack |
+| Firemaking | Strength |
+| Fishing | Defence |
+| Cooking | Hitpoints |
+| Mining | Ranged |
+| Smithing | Magic |
+| Crafting | Prayer |
+| Fletching | Slayer |
+
+The other bank-slot purchases and every other Shop requirement stay as the game defines them, and Agility stays
+locked. Nothing of this is saved by the mod: turning the switch off keeps the bank slots already bought and the
+items already dropped, but no new ones come. The first offline progress computed when a character loads uses the
+game's normal drops. The Rebalance switch has not been tested in the game yet.
 
 ## How the mode is stored
 
@@ -73,7 +115,7 @@ delete `mods\CombatOnlyGameModes`; characters made with the mod then open as Sta
 
 ```powershell
 dotnet build CombatOnlyGameModes.csproj -c Release    # -> bin\Release\CombatOnlyGameModes.dll
-dotnet test tests\CombatOnlyGameModes.Tests           # unit tests of the mode store
+dotnet test tests\CombatOnlyGameModes.Tests           # unit tests of the pure parts
 .\deploy.ps1                                          # copies the DLL into <game folder>\mods\CombatOnlyGameModes\
 .\package.ps1                                         # builds Release and writes dist\CombatOnlyGameModes-<version>.zip
 ```
@@ -96,7 +138,7 @@ only inside this repository.
 ## Game updates
 
 The mod relies on private parts of the game, read by reflection: the active save id, the layout of the
-new-character screen, the internals of requirement conditions and condition groups, the page and sidebars of the
+new-character screen, the internals of requirement conditions and condition groups, the enemies' drop tables, the page and sidebars of the
 game view, the autosave driver, and the save sources' delete and main-menu methods. Every use names the
 decompiled file and line it depends on. When a game update removes or changes one of them, the part of the mod
 that needs it switches itself off and says so in the status window and the log: for example new characters

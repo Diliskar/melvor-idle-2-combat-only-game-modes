@@ -9,7 +9,7 @@ characters made before the mod was installed are Standard.
   can be trained. The 17 other skills are locked and hidden: they give no XP and cannot be started.
   Requirements that need a non-combat skill are relaxed (121 of them, on items, equipment slots, combat, slayer
   and dark areas, dungeons, enemies, prayers and one spellbook). Combat skill requirements stay as they are, and
-  Shop purchase requirements are NOT changed. A new character starts with 30 Shrimp and 1 Stone Sword in the bank,
+  Shop purchase requirements are NOT changed (see REBALANCE for the one exception). A new character starts with 30 Shrimp and 1 Stone Sword in the bank,
   and the Combat, Bank, Shop, Quests and Completion Log pages are unlocked from the start.
 - Hardcore Combat Only: Combat Only with permadeath. When the character dies, its save is deleted and you are
   sent back to the main menu with a notice. Read WARNINGS below first.
@@ -29,6 +29,26 @@ Begin button: choose Standard, Combat Only or Hardcore Combat Only, then begin.
 STATUS WINDOW
 Press F1 for the loader's Mods menu and open Combat Only Game Modes. It shows the open character's mode and
 what each part of the mod did.
+
+REBALANCE (OPTIONAL, OFF BY DEFAULT)
+An empty file named rebalance.enabled in the mod folder (<game folder>\mods\CombatOnlyGameModes\) switches on
+extra drops and bank slots for Combat Only and Hardcore Combat Only characters. Reopen the character after
+creating or deleting the file. The status window shows "on" or "off" under "Rebalance". Standard characters
+never get it.
+Added drops (each is its own roll, so the enemy's usual drops keep their chances):
+- Red Dragonhide Leather: Red Dragon, 8.2%, 1-2
+- Dawnsteel Bar: Sand Nomad, Sand Nomad Trapper, Sand Nomad Warrior, Sand Nomad Mage, 6%, 1-3
+- Adamantite Bar: Gas Ball, 6%, 1-3
+- Reinforced String: Murkwood Spider, Trapper, Spinner, Broodlings and Weaver, 10%, 3-5
+- Steel Gloves: Murkwood Trapper, 5.53%, 1
+- Caribou Leather: Nightwing, 17%, 2-3
+- Dragon Lantern (Lit): Green Dragon, Blue Dragon, Red Dragon, 20%, 25-50
+Bank slots: the three bank-slot purchases (level 20, 50, 85) of eight skills need the same level in a combat
+skill instead, same price: Woodcutting -> Attack, Firemaking -> Strength, Fishing -> Defence, Cooking ->
+Hitpoints, Mining -> Ranged, Smithing -> Magic, Crafting -> Prayer, Fletching -> Slayer. All other Shop
+requirements stay as they are, and Agility stays locked.
+Turning it off keeps bank slots already bought and items already dropped; only new ones stop.
+The Rebalance switch has not been tested in the game yet.
 
 =============================== WARNINGS ===============================
 - Hardcore Combat Only PERMANENTLY deletes the character's save, its backups and its cloud copies when the
