@@ -25,6 +25,7 @@ public sealed class Mod : IMod
         IFeature[] features =
         [
             new RequirementRelaxer(),
+            new Rebalance(),
             new SkillLock(),
             new StartingItems(),
             new Permadeath(),
