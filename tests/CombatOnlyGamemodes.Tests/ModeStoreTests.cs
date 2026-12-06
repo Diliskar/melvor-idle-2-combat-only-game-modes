@@ -169,6 +169,101 @@ public sealed class ModeStoreTests : IDisposable
     }
 
     [Fact]
+    public void MarkDead_Twice_KeepsFirstReasonAndTime()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", Guid.NewGuid());
+        store.MarkDead(Alice, "Killed by a chicken");
+        string firstDied = DiedUtc();
+
+        store.MarkDead(Alice, "Opened again after death");   // must not throw
+
+        Assert.True(store.IsDead(Alice));
+        string json = File.ReadAllText(FilePath);
+        Assert.Contains("\"deathReason\": \"Killed by a chicken\"", json);
+        Assert.Equal(firstDied, DiedUtc());
+        Assert.Contains("\"lastSeenAfterDeathReason\": \"Opened again after death\"", json);
+        Assert.Contains("\"seenAfterDeath\": 1", json);
+    }
+
+    [Fact]
+    public void MarkDead_Twice_PersistsAcrossInstances()
+    {
+        NewStore().SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", Guid.NewGuid());
+        NewStore().MarkDead(Alice, "Killed by a chicken");
+        string firstDied = DiedUtc();
+
+        NewStore().MarkDead(Alice, "Opened again after death");
+        NewStore().MarkDead(Alice, "Opened once more");
+
+        ModeStore reopened = NewStore();
+        Assert.True(reopened.IsDead(Alice));
+        Assert.Equal(new[] { Alice }, reopened.DeadCharacters);
+        string json = File.ReadAllText(FilePath);
+        Assert.Contains("\"deathReason\": \"Killed by a chicken\"", json);
+        Assert.DoesNotContain("\"deathReason\": \"Opened", json);
+        Assert.Equal(firstDied, DiedUtc());
+        Assert.Contains("\"seenAfterDeath\": 2", json);
+        Assert.Contains("\"lastSeenAfterDeathReason\": \"Opened once more\"", json);
+    }
+
+    string DiedUtc()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(FilePath));
+        return doc.RootElement.GetProperty("characters")[0].GetProperty("diedUtc").GetString()!;
+    }
+
+    static readonly DateTime Now = new(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void IsNewCharacter_FreshSaveRecentUnknown_True()
+    {
+        Assert.True(ModeStore.IsNewCharacter(false, Now.AddSeconds(-20).Ticks, false, Now));
+        Assert.True(ModeStore.IsNewCharacter(false, Now.AddMinutes(-4.9).Ticks, false, Now));
+        Assert.True(ModeStore.IsNewCharacter(false, Now.AddSeconds(30).Ticks, false, Now));   // small clock difference
+    }
+
+    [Fact]
+    public void IsNewCharacter_SaveAlreadyOnDisk_False()
+    {
+        Assert.False(ModeStore.IsNewCharacter(true, Now.AddSeconds(-20).Ticks, false, Now));
+    }
+
+    [Fact]
+    public void IsNewCharacter_CreatedLongAgo_False()
+    {
+        // e.g. a backup loaded whose main save no longer exists: no save in the active id, but an old character
+        Assert.False(ModeStore.IsNewCharacter(false, Now.AddDays(-3).Ticks, false, Now));
+        Assert.False(ModeStore.IsNewCharacter(false, Now.AddMinutes(-5.1).Ticks, false, Now));
+    }
+
+    [Fact]
+    public void IsNewCharacter_KeyZero_False()
+    {
+        Assert.False(ModeStore.IsNewCharacter(false, 0, false, Now));
+        Assert.False(ModeStore.IsNewCharacter(false, -5, false, Now));
+    }
+
+    [Fact]
+    public void IsNewCharacter_AlreadyKnownToStore_False()
+    {
+        Assert.False(ModeStore.IsNewCharacter(false, Now.AddSeconds(-20).Ticks, true, Now));
+
+        ModeStore store = NewStore();
+        Assert.False(store.IsKnown(Alice));
+        store.SetMode(Alice, GameMode.Standard, "Alice", Guid.NewGuid());
+        Assert.True(NewStore().IsKnown(Alice));
+        Assert.False(store.IsKnown(0));
+    }
+
+    [Fact]
+    public void IsNewCharacter_CreationDateInFuture_False()
+    {
+        Assert.False(ModeStore.IsNewCharacter(false, Now.AddMinutes(1.1).Ticks, false, Now));
+        Assert.False(ModeStore.IsNewCharacter(false, Now.AddDays(2).Ticks, false, Now));
+    }
+
+    [Fact]
     public void GameModeExtensions_Flags()
     {
         Assert.False(GameMode.Standard.IsCombatOnly());

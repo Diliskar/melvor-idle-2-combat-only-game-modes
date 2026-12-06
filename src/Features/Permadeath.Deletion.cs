@@ -79,7 +79,13 @@ public sealed partial class Permadeath
     ///         and the store says now that this character is Hardcore Combat Only and marked dead (MarkDead comes
     ///         before any delete; see BeginKill), or
     ///       - the store lists it among the saves of a character it says is dead (IsDead is only ever true for a
-    ///         Hardcore Combat Only character).
+    ///         Hardcore Combat Only character);
+    ///       and, for both: modes.json lists the id under exactly one character, the one claimed
+    ///       (ModeStore.TryGetCharacterBySave is false when several characters list it). A save listed under two
+    ///       characters (a hand-edited or damaged file; one of them may be Standard) or under another character is
+    ///       never deleted. SessionWatcher records the open save under its character before Start
+    ///       (SessionWatcher.Open: SetMode for a new character, RememberSave for a known one); when that write did not
+    ///       reach the disk, this fails closed.
     ///   I2  Hence nothing for Standard or Combat Only, for an unknown character (key 0 or not in the store), when
     ///       modes.json cannot be read (it then reads as Standard and not dead), or for a closed session.
     ///   I4  The save is deleted with backup: false (true would first write a NEW backup of it), and no file is ever
@@ -100,20 +106,25 @@ public sealed partial class Permadeath
         if (IsDryRun(services)) return Refuse($"dry run ({DryRunMarker} exists)");
 
         ModeStore store = services.Store;
+        long claimedKey;
         if (request.Session is { } session)
         {
+            claimedKey = session.CharacterKey;
             if (!session.IsActive) return Refuse("the character is closed");
-            if (!session.Mode.IsHardcore() || session.CharacterKey == 0) return Refuse("the character is not Hardcore Combat Only");
+            if (!session.Mode.IsHardcore() || claimedKey == 0) return Refuse("the character is not Hardcore Combat Only");
             if (session.SaveId != id) return Refuse("it is not the open character's save");
-            if (!store.GetMode(session.CharacterKey).IsHardcore()) return Refuse("modes.json does not say Hardcore Combat Only");
-            if (!store.IsDead(session.CharacterKey)) return Refuse("the character is not marked dead");
+            if (!store.GetMode(claimedKey).IsHardcore()) return Refuse("modes.json does not say Hardcore Combat Only");
+            if (!store.IsDead(claimedKey)) return Refuse("the character is not marked dead");
         }
         else
         {
-            long key = request.DeadCharacterKey;
-            if (key == 0 || !store.IsDead(key)) return Refuse("the character is not marked dead");
-            if (!store.GetSaveIds(key).Contains(id)) return Refuse("it is not one of the dead character's saves");
+            claimedKey = request.DeadCharacterKey;
+            if (claimedKey == 0 || !store.IsDead(claimedKey)) return Refuse("the character is not marked dead");
+            if (!store.GetSaveIds(claimedKey).Contains(id)) return Refuse("it is not one of the dead character's saves");
         }
+        // I1, one owner, for both claims: exactly one character lists this save in modes.json, and it is the claimed one
+        if (!store.TryGetCharacterBySave(id, out long owner) || owner != claimedKey)
+            return Refuse($"save {id} is recorded for more than one character or for a different character — not deleted");
 
         try
         {
@@ -166,6 +177,19 @@ public sealed partial class Permadeath
     static bool IsStillListed(SourcedBackupSave backup) =>
         SaveManager.BackupSaves.TryGetValue(backup.Id, out SourcedBackupSaves? list)
         && list.Backups.Any(b => ReferenceEquals(b.Source, backup.Source) && b.Number == backup.Number);
+
+    /// <summary>
+    /// The one-owner rule of I1, checked early so a broken record is reported once, before anything happens; null when
+    /// modes.json lists the save under exactly this character. GuardedDelete checks it again on its own.
+    /// </summary>
+    static string? OwnershipProblem(ModeStore store, Guid id, long characterKey)
+    {
+        if (store.TryGetCharacterBySave(id, out long owner))
+            return owner == characterKey ? null : $"save {id} is recorded for a different character ({owner}) in modes.json — not deleted";
+        return store.GetSaveIds(characterKey).Contains(id)
+            ? $"save {id} is recorded for more than one character in modes.json — not deleted"
+            : $"save {id} is not recorded for this character in modes.json (writing it when the character was opened failed?) — not deleted";
+    }
 
     static bool IsDryRun(ModServices services) => File.Exists(Path.Combine(services.Ctx.Directory, DryRunMarker));
 

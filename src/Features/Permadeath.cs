@@ -224,6 +224,14 @@ public sealed partial class Permadeath : IFeature
             Abort(session, refusal);
             return;
         }
+        // I1, one owner: the save must be recorded under this character alone, or nothing happens (no mark, no
+        // delete, no leaving). It normally is, from before Start (SessionWatcher.Open: SetMode / RememberSave); a
+        // write that never reached the disk fails closed here, and the next opening records it again.
+        if (OwnershipProblem(store, session.SaveId, session.CharacterKey) is { } owner)
+        {
+            Abort(session, owner);
+            return;
+        }
 
         // Fail closed: every private game member the sequence needs is found before anything is changed.
         MethodInfo leave;
@@ -341,6 +349,8 @@ public sealed partial class Permadeath : IFeature
             LogOutcome(services, run.SaveOp, run.Problems);
             foreach (SourcedBackupSave backup in run.Backups)
                 run.BackupOps.Add(GuardedDelete(services, DeleteRequest.ForSession(session, backup)));
+            // the game's backup lists do not see these deletes: the main menu reads them again before its first sweep
+            _refreshBackups |= run.Backups.Length > 0;
             _phase = Phase.DeletingBackups;
         }
         if (!late && run.BackupOps.Any(op => !op.IsDone)) return;

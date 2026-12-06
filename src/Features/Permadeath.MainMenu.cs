@@ -35,7 +35,10 @@ public sealed partial class Permadeath
     int _menuFrames;
     int _menuChecksDone = MenuCheckDelaysMs.Length;
     bool _sweepDue;
+    /// <summary>Backups were deleted (when a character died or by a sweep): the lists are read again before the next sweep.</summary>
     bool _refreshBackups;
+    Task? _backupRefresh;
+    long _backupRefreshStartedMs;
     /// <summary>Set by SaveManager's save events on any thread; read and cleared on the main thread.</summary>
     int _savesChanged;
 
@@ -85,14 +88,37 @@ public sealed partial class Permadeath
                 _menuChecksDone++;
                 _sweepDue = true;
             }
-            // one sweep at a time, and never while a save is being opened (the menu sets the id first: MainMenuView.cs:250-254)
-            if (_sweepDue && _menuOps.Count == 0 && !SaveManager.HasActiveSaveId)
+            // one thing at a time, and never while a save is being opened (the menu sets the id first: MainMenuView.cs:250-254)
+            if (_menuOps.Count > 0 || SaveManager.HasActiveSaveId || IsRefreshingBackups(services)) return;
+            if (_refreshBackups)
+            {
+                // deleted backups are still in the game's lists: read them again, and sweep only once that is done,
+                // so a sweep never decides from the old lists
+                _refreshBackups = false;
+                _backupRefreshStartedMs = Environment.TickCount64;
+                _backupRefresh = RefreshBackupLists(services);
+                return;
+            }
+            if (_sweepDue)
             {
                 _sweepDue = false;
                 Sweep(services);
             }
         }
         catch (Exception e) { services.Log("Permadeath (main menu): " + e); }   // never let the loader drop the handler
+    }
+
+    /// <summary>True while a backup-list refresh runs (waited for at most <see cref="MenuOpPatienceMs"/>).</summary>
+    bool IsRefreshingBackups(ModServices services)
+    {
+        if (_backupRefresh == null) return false;
+        if (!_backupRefresh.IsCompleted)
+        {
+            if (Environment.TickCount64 - _backupRefreshStartedMs <= MenuOpPatienceMs) return true;
+            services.Log($"Permadeath: reloading the backup lists did not finish in {MenuOpPatienceMs / 1000} s; no longer waited for.");
+        }
+        _backupRefresh = null;
+        return false;
     }
 
     bool IsOnMainMenu(ModServices services)
@@ -121,6 +147,13 @@ public sealed partial class Permadeath
         bool known = stored is { HasSave: true };
         SourcedBackupSave[] backups = BackupsOf(id);
         if (!known && backups.Length == 0) return;   // nothing of it left: the usual case
+
+        // I1, one owner: a save id listed under more than one character is never touched (GuardedDelete checks it too)
+        if (OwnershipProblem(services.Store, id, key) is { } owner)
+        {
+            services.Log($"Permadeath: dead character {key}: {owner}.");
+            return;
+        }
 
         // I6: read what the game knows of the save first. A corrupt one is left alone and reported. The character
         // name is only logged: it can be changed, so it decides nothing.
@@ -180,19 +213,15 @@ public sealed partial class Permadeath
                 _menuOps.Remove(op);
             }
         }
-        if (_menuOps.Count == 0 && _refreshBackups && IsOnMainMenu(services) && !SaveManager.HasActiveSaveId)
-        {
-            _refreshBackups = false;
-            RefreshBackupLists(services);
-        }
     }
 
     /// <summary>
     /// The protected backup delete leaves the game's backup lists as they were, so the menu would still offer the
-    /// deleted backups. SaveManager.LoadBackupSavesAsync (public, Saves\SaveManager.cs:699-746) reads them again from
-    /// every active source; it only reads.
+    /// deleted backups and a sweep would try them again. SaveManager.LoadBackupSavesAsync (public,
+    /// Saves\SaveManager.cs:699-746) reads them again from every active source (the local one before it returns, the
+    /// cloud one when its task ends); it only reads.
     /// </summary>
-    static void RefreshBackupLists(ModServices services)
+    static Task RefreshBackupLists(ModServices services)
     {
         Task<List<SaveException>> reload = SaveManager.LoadBackupSavesAsync();
         // the continuation only logs (the loader's log is thread-safe)
@@ -201,6 +230,7 @@ public sealed partial class Permadeath
             if (t.IsFaulted) services.Log("Permadeath: reloading the backup lists failed: " + t.Exception!.GetBaseException().Message);
             else foreach (SaveException e in t.Result) services.Log("Permadeath: reloading the backup lists: " + e.Message);
         }, TaskScheduler.Default);
+        return reload;
     }
 
     // ---- 2e. telling the player ----

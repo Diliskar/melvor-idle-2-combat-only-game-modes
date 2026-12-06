@@ -35,6 +35,38 @@ public sealed class ModeStore
         public bool Dead;
         public string? DeathReason;
         public DateTime? DiedUtc;
+        /// <summary>How often MarkDead was called again after the first death, and the latest such call.</summary>
+        public int SeenAfterDeath;
+        public DateTime? LastSeenAfterDeathUtc;
+        public string? LastSeenAfterDeathReason;
+    }
+
+    /// <summary>How young a character may be (by its creation date) to count as just created.</summary>
+    public static readonly TimeSpan NewCharacterMaxAge = TimeSpan.FromMinutes(5);
+    /// <summary>How far in the future a creation date may lie (clock differences) and still count as just created.</summary>
+    public static readonly TimeSpan NewCharacterMaxFuture = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Whether an opened character is one that was just created: its save is not on disk yet, its creation date
+    /// (<paramref name="characterKey"/>, UTC ticks) is non-zero and within the last <see cref="NewCharacterMaxAge"/>
+    /// (at most <see cref="NewCharacterMaxFuture"/> ahead), and the store does not know it yet. When in doubt: not new.
+    /// </summary>
+    public static bool IsNewCharacter(bool hasSaveInActiveId, long characterKey, bool knownCharacter, DateTime utcNow)
+    {
+        if (hasSaveInActiveId || knownCharacter || characterKey <= 0 || characterKey > DateTime.MaxValue.Ticks) return false;
+        TimeSpan age = new DateTime(utcNow.Ticks, DateTimeKind.Utc) - new DateTime(characterKey, DateTimeKind.Utc);
+        return age <= NewCharacterMaxAge && age >= -NewCharacterMaxFuture;
+    }
+
+    /// <summary>True when the store has an entry for the character (of any mode). False for key 0.</summary>
+    public bool IsKnown(long characterKey)
+    {
+        if (characterKey == 0) return false;
+        lock (_gate)
+        {
+            Reload();
+            return _characters.ContainsKey(characterKey);
+        }
     }
 
     readonly string _path;
@@ -131,9 +163,21 @@ public sealed class ModeStore
                     Log($"Character {characterKey} stopped being Hardcore Combat Only while it was marked dead; it is not marked.");
                     return false;
                 }
+                DateTime now = DateTime.UtcNow;
+                if (e.Dead)
+                {
+                    // marked again (the dead character was opened again, e.g. from a cloud copy): the first
+                    // reason and time stay, only the latest attempt is noted
+                    e.DeathReason ??= reason;
+                    e.DiedUtc ??= now;
+                    e.SeenAfterDeath++;
+                    e.LastSeenAfterDeathUtc = now;
+                    e.LastSeenAfterDeathReason = reason;
+                    return true;
+                }
                 e.Dead = true;
                 e.DeathReason = reason;
-                e.DiedUtc ??= DateTime.UtcNow;
+                e.DiedUtc ??= now;
                 return true;
             });
         }
@@ -286,9 +330,12 @@ public sealed class ModeStore
                 Name = GetString(item, "name") ?? "",
                 Dead = item.TryGetProperty("dead", out JsonElement dead) && dead.ValueKind == JsonValueKind.True,
                 DeathReason = GetString(item, "deathReason"),
+                DiedUtc = GetUtc(item, "diedUtc"),
+                SeenAfterDeath = item.TryGetProperty("seenAfterDeath", out JsonElement seen) && seen.ValueKind == JsonValueKind.Number
+                    && seen.TryGetInt32(out int count) && count > 0 ? count : 0,
+                LastSeenAfterDeathUtc = GetUtc(item, "lastSeenAfterDeathUtc"),
+                LastSeenAfterDeathReason = GetString(item, "lastSeenAfterDeathReason"),
             };
-            if (GetString(item, "diedUtc") is { } died && DateTime.TryParse(died, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime diedUtc))
-                entry.DiedUtc = diedUtc;
             if (item.TryGetProperty("saves", out JsonElement saves) && saves.ValueKind == JsonValueKind.Array)
                 foreach (JsonElement s in saves.EnumerateArray())
                     if (s.ValueKind == JsonValueKind.String && Guid.TryParse(s.GetString(), out Guid id) && id != Guid.Empty && !entry.Saves.Contains(id))
@@ -310,6 +357,10 @@ public sealed class ModeStore
 
     static string? GetString(JsonElement item, string name) =>
         item.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    static DateTime? GetUtc(JsonElement item, string name) =>
+        GetString(item, name) is { } text && DateTime.TryParse(text, CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime utc) ? utc : null;
 
     void Write()
     {
@@ -355,6 +406,9 @@ public sealed class ModeStore
             json.WriteBoolean("dead", e.Dead);
             if (e.DeathReason != null) json.WriteString("deathReason", e.DeathReason);
             if (e.DiedUtc is { } died) json.WriteString("diedUtc", died.ToString("o", CultureInfo.InvariantCulture));
+            if (e.SeenAfterDeath > 0) json.WriteNumber("seenAfterDeath", e.SeenAfterDeath);
+            if (e.LastSeenAfterDeathUtc is { } seen) json.WriteString("lastSeenAfterDeathUtc", seen.ToString("o", CultureInfo.InvariantCulture));
+            if (e.LastSeenAfterDeathReason != null) json.WriteString("lastSeenAfterDeathReason", e.LastSeenAfterDeathReason);
             json.WriteEndObject();
         }
         json.WriteEndArray();

@@ -19,7 +19,8 @@ namespace CombatOnlyGamemodes.Core;
 /// PresenceManager uses. <c>Main.LoadNextState</c> (Main.cs:1060-1074) raises it on the main thread after the new
 /// state's Entry: for a character that is after the save was loaded or created on the loading thread
 /// (Main.cs:299-375) and after the game screen joined the tree (Main.cs:64-74), but before the game's first save, so
-/// <c>SaveManager.HasSaveInActiveId</c> still tells a new character apart. Entry may already have started offline
+/// <c>SaveManager.HasSaveInActiveId</c> is still false for a new character (together with a fresh creation date and
+/// an unknown key, see <see cref="ModeStore.IsNewCharacter"/>). Entry may already have started offline
 /// progress on a worker thread (Main.cs:273-285, 497-517), so only cheap reads happen at that moment; the features
 /// are started on the next <c>ctx.Frame</c>, which the loader does not raise while offline progress runs.
 /// </summary>
@@ -165,9 +166,18 @@ public sealed class SessionWatcher
         }
 
         Guid saveId = ReadActiveSaveId();
-        bool isNewSave = !SaveManager.HasSaveInActiveId;   // false from the game's first save on (about 10 s after load)
+        // false from the game's first save on (about 10 s after load). With a backup picked whose main save is gone
+        // it is false too, and the game then creates a fresh character instead of loading the backup (Main.cs:307-366).
+        bool hasSaveInActiveId = SaveManager.HasSaveInActiveId;
         long key = ReadCharacterKey(game);
+        bool known = _services.Store.IsKnown(key);
+        DateTime now = DateTime.UtcNow;
+        // noticed late, the save may have been written meanwhile: when in doubt the character is not new
+        bool isNewSave = !late && ModeStore.IsNewCharacter(hasSaveInActiveId, key, known, now);
         string name = game.CharacterName;
+        _services.Log($"New-character check: save on disk {hasSaveInActiveId}, created "
+            + (key > 0 && key <= DateTime.MaxValue.Ticks ? $"{(now - new DateTime(key, DateTimeKind.Utc)).TotalSeconds:0} s ago" : "unknown")
+            + $", known to the store {known}{(late ? ", noticed late" : "")} -> new {isNewSave}");
 
         GameMode mode;
         TimeSpan age = pending == null ? TimeSpan.Zero : DateTime.UtcNow - pending.RequestedUtc;
@@ -189,7 +199,7 @@ public sealed class SessionWatcher
         _started.Clear();
         _startPending = true;
         _services.Log($"Character opened: '{name}', mode {mode.DisplayName()}, save {saveId}, character key {key}, IsNewSave {isNewSave}"
-            + (late ? " (noticed late: IsNewSave may be wrong)" : ""));
+            + (late ? " (noticed late: treated as not new)" : ""));
         if (key == 0) _session.Report("Session", "This character has no creation date: it counts as Standard.");
     }
 
