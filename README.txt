@@ -33,9 +33,10 @@ STATUS WINDOW
 Press F1 for the loader's Mods menu and open Combat Only Game Modes. It shows the open character's mode and
 what each part of the mod did.
 
-REBALANCE (OPTIONAL, OFF BY DEFAULT)
+REBALANCE (OPTIONAL, ON BY DEFAULT)
 Rebalance gives a Combat Only or Hardcore Combat Only character extra drops and bank slots. It is set for each
-character. When you create one, tick "Rebalance" under the "Game mode" row to start with it on. Later, the
+character. When you create one, "Rebalance" under the "Game mode" row is already ticked; untick it to play
+without. Later, the
 status window (F1) has a "Rebalance" button for the open character that turns it on or off; a change applies
 when the character is opened again. The status window shows "on" or "off" under "Rebalance". Standard
 characters never get it.

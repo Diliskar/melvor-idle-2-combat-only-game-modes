@@ -202,7 +202,10 @@ public sealed class ModePicker
             try
             {
                 bool combatOnly = mode.IsCombatOnly();
-                if (!combatOnly) _rebalance.SetPressedNoSignal(false);   // unticked whenever Standard is selected
+                // On by default: ticked each time the box appears (a combat-only mode chosen after Standard). The
+                // player's choice is kept when switching between the two combat-only modes; Standard never carries a tick.
+                if (!combatOnly) _rebalance.SetPressedNoSignal(false);
+                else if (!_rebalance.Visible) _rebalance.SetPressedNoSignal(true);
                 _rebalance.Visible = combatOnly;
                 if (_rebalanceNote != null && GodotObject.IsInstanceValid(_rebalanceNote)) _rebalanceNote.Visible = combatOnly;
             }

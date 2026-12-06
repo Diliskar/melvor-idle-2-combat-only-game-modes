@@ -49,10 +49,10 @@ and the log show.
 ## Rebalance (optional)
 
 Some things a Combat Only character needs can normally only be made with non-combat skills. The Rebalance switch
-adds a combat source for some of them. It is set for each character and is off by default. When you create a
-Combat Only or Hardcore Combat Only character, a "Rebalance" tick box appears under the "Game mode" row: tick it to
-start with Rebalance on. Later, the status window has a "Rebalance" button for the open character that turns it on
-or off; a change applies when the character is opened again. It applies to Combat Only and Hardcore Combat Only
+adds a combat source for some of them. It is set for each character and is on by default. When you create a
+Combat Only or Hardcore Combat Only character, a "Rebalance" tick box appears under the "Game mode" row, already
+ticked: untick it to play without. Later, the status window has a "Rebalance" button for the open character that
+turns it on or off; a change applies when the character is opened again. It applies to Combat Only and Hardcore Combat Only
 characters only; Standard characters never see it. The status window shows "on" or "off" under "Rebalance".
 
 Added drops. Each is a separate roll on the enemy, so the enemy's usual drops keep their chances:

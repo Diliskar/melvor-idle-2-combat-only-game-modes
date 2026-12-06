@@ -131,8 +131,9 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
 - The owner's answer to the shop balance is the **Rebalance** switch, set **per character**: a "Rebalance" tick
   box on the new-character screen (shown for Combat Only and Hardcore Combat Only) and a button in the status
   window (F1) for the open character. It is stored as the key `"rebalance"` (true/false) in the character's record
-  in `modes.json`, **off** by default (characters without the key are off, and with it off nothing in the game data
-  is touched). It is read when the character opens, so a change applies the next time the character is opened.
+  in `modes.json`. The tick box is **ticked by default** (owner's decision); a record without the key reads as off,
+  and so does a new character if the tick box could not be built. With it off nothing in the game data is
+  touched. It is read when the character opens, so a change applies the next time the character is opened.
   On, Combat Only and Hardcore Combat Only characters get the drops and bank-slot moves of `RebalanceTable.cs`;
   the numbers there are the owner's and change only with the owner. Turning it off keeps slots already bought and
   items already dropped. (The earlier mod-folder file `rebalance.enabled` is gone; it was never released.)
