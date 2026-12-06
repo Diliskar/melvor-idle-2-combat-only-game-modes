@@ -43,8 +43,6 @@ and the log show.
   backups) through the game's own save system, and the player is sent to the main menu with a notice. On every
   main menu the mod checks again, so a dead character that comes back through a copy or a cloud restore is
   deleted again. Every delete checks on its own that the save belongs to a Hardcore character that died.
-  An empty file named `permadeath.dryrun` in the mod folder turns this into a dry run: what would be deleted is
-  logged, nothing is deleted or marked dead.
 
 ## Rebalance (optional)
 

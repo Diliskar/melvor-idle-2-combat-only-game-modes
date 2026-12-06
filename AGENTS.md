@@ -82,14 +82,18 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   corrupt `modes.json`, or a closed session. When in doubt a character is Standard and alive.
 - Any change here needs an independent review of the whole delete path, and a dry-run test in the game first
   (an empty `permadeath.dryrun` file in the mod folder makes a death log what it would delete and delete nothing).
+- The dry run is a developer tool, not a feature of the mod: it is not mentioned in the READMEs and must not be
+  offered to players as a safety net. Only the exact file name counts, and Explorer with hidden extensions
+  creates `permadeath.dryrun.txt`, which is ignored without a hint. Before a destructive test, check that the
+  status window says `DRY RUN` and not `armed`.
 
 ### The mode store
 - A character is keyed by its creation date (`MelvorBase:CharacterCreationDate`, stored inside the save), not by
   save id, so copies and restored backups share a character's mode and fate.
 - `modes.json` is the only record of each character's mode and Rebalance switch. Its JSON keys (including
-  `"rebalance"`), the file names in the mod folder (`modes.json`, `modes.json.lock`, `relaxed-requirements.txt`,
-  `permadeath.dryrun`) and the folder/DLL name `CombatOnlyGameModes` are permanent once released: changing them
-  orphans players' characters.
+  `"rebalance"`), the file names in the mod folder (`modes.json`, `modes.json.lock`, `relaxed-requirements.txt`)
+  and the folder/DLL name `CombatOnlyGameModes` are permanent once released: changing them orphans players'
+  characters.
 - A write that did not reach the disk is rolled back and reported to the caller. A session never runs in a mode
   that is not on disk.
 - `ModeStore.cs`, `GameMode.cs` and `RebalanceTable.cs` must stay free of Godot, game and loader types so the

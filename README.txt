@@ -65,10 +65,6 @@ first values and may change.
   or the mod folder, makes every character Standard.
 ========================================================================
 
-DRY RUN
-An empty file named permadeath.dryrun in the mod folder makes permadeath harmless: a death still sends you to
-the main menu and the log lists what would have been deleted, but nothing is deleted.
-
 UNINSTALL
 Delete the folder <game folder>\mods\CombatOnlyGameModes. Characters made with the mod then open as Standard
 characters: every skill can be trained, requirements are the game's own again and there is no permadeath.
