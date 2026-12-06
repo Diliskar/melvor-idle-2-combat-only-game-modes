@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.MainMenu;
 using GamesByMalcs.Melvor2.Saves;
@@ -11,7 +11,7 @@ using Godot;
 using MelvorModLoader;
 using Environment = System.Environment;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 // The main menu: deleting again what came back of a dead character, and telling the player what happened.
 public sealed partial class Permadeath
@@ -271,7 +271,7 @@ public sealed partial class Permadeath
 
         var dialog = new AcceptDialog
         {
-            Name = "CombatOnlyGamemodesPermadeath",
+            Name = "CombatOnlyGameModesPermadeath",
             Title = "Hardcore Combat Only",
             DialogText = text,
             DialogAutowrap = true,

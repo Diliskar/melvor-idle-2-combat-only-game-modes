@@ -1,0 +1,10 @@
+<Project>
+  <!-- Copy this file to Local.props (which git ignores) and set the paths of this machine. Both are optional. -->
+  <PropertyGroup>
+    <!-- Where Melvor Idle 2 is installed. Default: C:\Program Files (x86)\Steam\steamapps\common\Melvor Idle 2 -->
+    <GameDir>D:\SteamLibrary\steamapps\common\Melvor Idle 2</GameDir>
+    <!-- Folder holding MelvorModLoader.dll. Default: the loader installed in the game folder,
+         $(GameDir)\data_MelvorModLoader_windows_x86_64 -->
+    <LoaderDir>D:\Source\MelvorModLoader\bin\Release</LoaderDir>
+  </PropertyGroup>
+</Project>

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Reflection;
 
-namespace CombatOnlyGamemodes.Core;
+namespace CombatOnlyGameModes.Core;
 
 /// <summary>A private game member the mod relies on is not there (or has another type): the game was probably updated.</summary>
 public sealed class GameMemberMissingException(string member, string detail)

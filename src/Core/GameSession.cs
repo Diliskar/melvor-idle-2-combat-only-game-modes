@@ -6,7 +6,7 @@ using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.Combat;
 using GamesByMalcs.Melvor2.GameMenus;
 
-namespace CombatOnlyGamemodes.Core;
+namespace CombatOnlyGameModes.Core;
 
 /// <summary>
 /// One open character, from the moment it is opened until it is closed. Made by <see cref="SessionWatcher"/>;

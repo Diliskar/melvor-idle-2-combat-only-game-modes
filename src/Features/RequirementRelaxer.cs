@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2.Components.CombatAreas;
 using GamesByMalcs.Melvor2.Components.Equipment;
 using GamesByMalcs.Melvor2.Components.Experience;
@@ -22,7 +22,7 @@ using GamesByMalcs.Melvor2.Entities.Combat;
 using GamesByMalcs.Melvor2.Entities.Quests;
 using GamesByMalcs.Melvor2.Entities.Shop;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 /// <summary>
 /// Makes every requirement that needs a non-combat skill pass, on the things combat uses: items (equipment and
@@ -62,7 +62,7 @@ public sealed partial class RequirementRelaxer : IFeature
     static string? s_surgeryMissing;
     static bool s_lookedUp;
 
-    public string Name => "RequirementRelaxer";
+    public string Name => "Requirements";
 
     public bool AppliesTo(GameMode mode) => mode.IsCombatOnly();
 
@@ -112,7 +112,7 @@ public sealed partial class RequirementRelaxer : IFeature
             if (thresholds.EventMissing is { } astrologyEvent) _disabled[AstrologyEvent] = astrologyEvent;
             if (surgery is null) _disabled[QuestComplete] = surgeryMissing ?? "?";
             foreach ((string type, string missing) in _disabled)
-                session.Log($"RequirementRelaxer: {type} requirements are not relaxed, game members missing: {missing}");
+                session.Log($"Requirements: {type} requirements are not relaxed, game members missing: {missing}");
         }
 
         public void VisitAll()
@@ -192,7 +192,7 @@ public sealed partial class RequirementRelaxer : IFeature
             catch (Exception e)
             {
                 _failed.Add($"{typeof(T).Name} registry: {e.Message}");
-                _session.Log($"RequirementRelaxer: could not read the {typeof(T).Name} registry: {e}");
+                _session.Log($"Requirements: could not read the {typeof(T).Name} registry: {e}");
                 return Array.Empty<T>();
             }
         }
@@ -228,7 +228,7 @@ public sealed partial class RequirementRelaxer : IFeature
                 catch (Exception e)
                 {
                     _failed.Add($"{owner.Kind} {owner.Id} {condition.GetType().Name}: {e.Message}");
-                    _session.Log($"RequirementRelaxer: {owner.Kind} {owner.Id} {owner.Holder} {condition.GetType().Name} failed: {e}");
+                    _session.Log($"Requirements: {owner.Kind} {owner.Id} {owner.Holder} {condition.GetType().Name} failed: {e}");
                 }
             }
         }
@@ -323,7 +323,7 @@ public sealed partial class RequirementRelaxer : IFeature
             if (_failed.Count > 0) last.Append($"; {_failed.Count} FAILED (see log), first: {_failed[0]}");
             if (written is not null) last.Append($"; {written}");
             _session.Report(feature, last.ToString());
-            _session.Log($"RequirementRelaxer: {_nullGroups} requirement groups were null (lazy/optional), skipped.");
+            _session.Log($"Requirements: {_nullGroups} requirement groups were null (lazy/optional), skipped.");
         }
 
         static string Counts(IEnumerable<Relaxed> relaxed)
@@ -336,7 +336,7 @@ public sealed partial class RequirementRelaxer : IFeature
         string? WriteList()
         {
             var text = new StringBuilder();
-            text.AppendLine($"# RequirementRelaxer, {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC, mode {_session.Mode.DisplayName()}");
+            text.AppendLine($"# Combat Only Game Modes, relaxed requirements, {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC, mode {_session.Mode.DisplayName()}");
             text.AppendLine($"# {_relaxed.Count} relaxed ({Counts(_relaxed)})");
             text.AppendLine("# owner kind\towner id\tgroup\tcondition type\tskill or quest\told -> new");
             foreach (Relaxed r in _relaxed)
@@ -358,7 +358,7 @@ public sealed partial class RequirementRelaxer : IFeature
             }
             catch (Exception e)
             {
-                _session.Log($"RequirementRelaxer: could not write {path}: {e}");
+                _session.Log($"Requirements: could not write {path}: {e}");
                 return $"{ListFileName} not written: {e.Message}";
             }
         }

@@ -1,69 +1,121 @@
-# Combat Only Gamemodes
+# Combat Only Game Modes
 
-A mod for **Melvor Idle 2** (tested with 0.11.8-alpha.1) that adds two game modes, chosen when a character is
-created:
+An unofficial mod for **Melvor Idle 2** that adds two game modes, chosen when a character is created. It is a
+single C# DLL loaded by the [Melvor Mod Loader](https://github.com/falorfrozen-cmd/MelvorModLoader).
+
+Version 0.1.0, tested with game 0.11.8-alpha.1 and Melvor Mod Loader 0.3.1. Needs loader 0.2.0 or newer (the
+status window uses `ModContext.AddWindow`). Windows only, like the loader. Not affiliated with Games by Malcs or
+Jagex.
 
 | Mode | What it means |
 |:--|:--|
 | **Standard** | The normal game. The default. |
-| **Combat Only** | Only the eight combat skills (Attack, Strength, Defence, Hitpoints, Ranged, Magic, Prayer, Slayer) can be trained. Every other skill is locked, requirements that need other skills are relaxed, and the character starts with a few extra items. |
-| **Hardcore Combat Only** | Combat Only with permadeath: when the character dies, **its save file is permanently deleted**. |
+| **Combat Only** | Only the eight combat skills (Attack, Strength, Defence, Hitpoints, Ranged, Magic, Prayer, Slayer) can be trained. The other skills are locked and hidden, requirements that need them are relaxed, and a new character starts with 30 Shrimp and a Stone Sword. |
+| **Hardcore Combat Only** | Combat Only with permadeath: when the character dies, **its save, its backups and its cloud copies are deleted**. |
 
-The mode is picked with a "Game mode" row on the new-character screen, shown once one of the game's gamemode
-panels is selected. It is set at creation and cannot be changed later.
+The mode is picked with a "Game mode" row on the new-character screen. The row appears above the Begin button
+once one of the game's own mode panels is selected. The mode is set at creation and cannot be changed later.
 
-> Status: this is the skeleton. Mode selection, mode storage and the status window work; skill locking,
-> requirement relaxing, starting items and permadeath are stubs that only report "not implemented yet".
+## Features
 
-## How it works
+Each feature runs only while a character of a mode it applies to is open. Its label is what the status window
+and the log show.
 
-The game has no game modes of its own (its gamemode picker has one entry and every save says "Test"), so the mod
-keeps the mode itself, in `modes.json` next to the mod's DLL. A character is recognised by its creation date,
-which the game stores inside the save: a copied save or a restored backup keeps its mode. Characters the mod does
-not know, and anything it cannot read, count as Standard. If `modes.json` is damaged it is renamed to
-`modes.json.corrupt-<time>` and every character counts as Standard until it is restored.
+- **Skill lock** (Combat Only, Hardcore): the non-combat skills give no XP, their actions are stopped as soon as
+  they start, passive skills (Farming, Ranching) do not tick, the skills are hidden in both sidebars, and an open
+  skill page is swapped for the Combat page. The game's onboarding flag is set, so the Combat, Bank, Shop, Quests
+  and Completion Log pages are unlocked from the start (this flag is saved with the character).
+- **Requirements** (Combat Only, Hardcore): every requirement that needs a non-combat skill is made to pass on the
+  things combat uses: items and equipment slots, combat, slayer and dark areas, dungeons, enemies, prayers,
+  spellbooks and spells, slayer masters and loadout slots. Level requirements on non-combat skills drop to 1,
+  Astrology event counts drop to 0, and "complete quest" conditions on main quests after the first are swapped for
+  an always-met condition. In 0.11.8-alpha.1 this relaxes 121 requirements. Combat-skill requirements are kept,
+  and **Shop requirements are deliberately left unchanged**. The full list is written to
+  `relaxed-requirements.txt` in the mod folder each time a character opens. Nothing is saved: every opened
+  character gets freshly loaded game data.
+- **Starting items** (Combat Only, Hardcore): a new character gets 30 Shrimp and 1 Stone Sword in its bank, once,
+  in its first session. They are added as a gift, not as found items, so they do not count in the Completion Log.
+- **Permadeath** (Hardcore only): a death is noticed through the combat death event and the death statistic,
+  including deaths during the offline progress computed when the character loads. The death is written to
+  `modes.json` first; then the save is deleted everywhere the game keeps it (local file, cloud copies, rolling
+  backups) through the game's own save system, and the player is sent to the main menu with a notice. On every
+  main menu the mod checks again, so a dead character that comes back through a copy or a cloud restore is
+  deleted again. Every delete checks on its own that the save belongs to a Hardcore character that died.
+  An empty file named `permadeath.dryrun` in the mod folder turns this into a dry run: what would be deleted is
+  logged, nothing is deleted or marked dead.
 
-Do not delete or edit `modes.json` unless you mean to: it is the only record of which characters are Combat Only
-or Hardcore.
+## How the mode is stored
 
-The **Combat Only Gamemodes** window (from the loader's Mods menu, F1) shows the open character's mode, save id,
-character key and what each part of the mod reported. Everything is also written to `MelvorModLoader.log`.
+The game has no game modes of its own (its mode picker has one entry and every save says "Test"), so the mod
+keeps the mode itself, in `modes.json` in the mod's folder (`modes.json.lock` next to it is the lock file that
+guards changes). A character is recognised by its creation date, which the game stores inside the save, so copies and
+restored backups of a character share its mode and its fate. Characters the mod does not know, characters
+without a creation date, and anything it cannot read count as Standard. A `modes.json` that cannot be parsed is
+renamed to `modes.json.corrupt-<time>` and every character counts as Standard until it is restored. Two copies
+of the game can share the file; they must not open the same character.
+
+`modes.json` is the only record of which characters are Combat Only or Hardcore: deleting it, or the mod folder,
+makes every character Standard.
+
+The **Combat Only Game Modes** window (loader's Mods menu, F1) shows the open character's mode, save id,
+character key and what each feature reported. Everything is also written to `MelvorModLoader.log` in the game
+folder.
 
 ## Install
 
-Needs the [Melvor Mod Loader](https://github.com/falorfrozen-cmd/MelvorModLoader). Put `CombatOnlyGamemodes.dll`
-into `<game folder>\mods\CombatOnlyGamemodes\`.
+Extract the release zip into the game folder, so that `mods\CombatOnlyGameModes\CombatOnlyGameModes.dll` exists.
+The zip also holds `README.txt`, the player-facing description with the permadeath warnings. To uninstall,
+delete `mods\CombatOnlyGameModes`; characters made with the mod then open as Standard characters.
 
 ## Build
 
 .NET SDK 10 is needed.
 
 ```powershell
-dotnet build CombatOnlyGamemodes.csproj -c Release           # -> bin\Release\CombatOnlyGamemodes.dll
-dotnet test tests\CombatOnlyGamemodes.Tests                  # unit tests of the mode store
-.\deploy.ps1                                                  # copies the DLL into the game's mods folder
+dotnet build CombatOnlyGameModes.csproj -c Release    # -> bin\Release\CombatOnlyGameModes.dll
+dotnet test tests\CombatOnlyGameModes.Tests           # unit tests of the mode store
+.\deploy.ps1                                          # copies the DLL into <game folder>\mods\CombatOnlyGameModes\
+.\package.ps1                                         # builds Release and writes dist\CombatOnlyGameModes-<version>.zip
 ```
 
 The build compiles against the game's `GamesByMalcs.Melvor2.dll` and `GodotSharp.dll` and against
-`MelvorModLoader.dll`. Where they are found:
+`MelvorModLoader.dll`; none of them is copied to the output. Where they are found:
 
-| Property | Default | Override |
-|:--|:--|:--|
-| `GameDir` | `E:\Steam\steamapps\common\Melvor Idle 2` | `-p:GameDir="D:\SteamLibrary\steamapps\common\Melvor Idle 2"` |
-| `LoaderDir` | `..\build\loader-out` (a built loader next to this repo) | `-p:LoaderDir="<folder with MelvorModLoader.dll>"` |
+| Property | Default |
+|:--|:--|
+| `GameDir` | `C:\Program Files (x86)\Steam\steamapps\common\Melvor Idle 2` |
+| `LoaderDir` | `$(GameDir)\data_MelvorModLoader_windows_x86_64` (the loader installed in the game folder) |
 
-The build writes only into this repository. `deploy.ps1 [-GameDir <path>]` copies only the DLL and never touches
-`modes.json` in the game's mods folder.
+To use other paths, copy `Local.props.example` to `Local.props` (ignored by git) and set them there, or pass
+`-p:GameDir=...` / `-p:LoaderDir=...` to `dotnet build`. `deploy.ps1 [-GameDir <path>]` uses the `GameDir` from
+`Local.props` when there is one, copies only the DLL and never touches `modes.json` in the game's mods folder.
+`package.ps1` (PowerShell 7) fails if the build fails, if the DLL's product version differs from the `<Version>`
+in the csproj, or if the zip would hold anything but the DLL and `README.txt`. Both build and packaging write
+only inside this repository.
+
+## Game updates
+
+The mod relies on private parts of the game, read by reflection: the active save id, the layout of the
+new-character screen, the internals of requirement conditions and condition groups, the page and sidebars of the
+game view, the autosave driver, and the save sources' delete and main-menu methods. Every use names the
+decompiled file and line it depends on. When a game update removes or changes one of them, the part of the mod
+that needs it switches itself off and says so in the status window and the log: for example new characters
+become Standard when the picker cannot be placed, a condition type stops being relaxed, or Permadeath deletes
+nothing and tells the player. Check the status window after every game update.
 
 ## Limitations
 
 - Only characters created with the mod installed have a mode. Existing characters stay Standard.
-- Characters whose save has no creation date (unlikely, but possible with very old saves) are always Standard.
-- The mod relies on a few private parts of the game (the active save id and the new-character screen's layout).
-  A game update can break them; the mod then logs what is missing and new characters are Standard.
-- Running two copies of the game at once is supported for `modes.json`, but not for the same character.
+- Stonehopper Cave stays locked (it needs the Gas Mask, which can only be crafted), and so do areas that need a
+  quest step.
+- A few prayers and areas gated by Astrology show a "0 / 0" progress bar.
+- Windows only (the loader is win-x64).
 
 ## Credits
 
 Built on the Melvor Mod Loader by **falorfrozen**, whose modding kit and documentation this mod follows (window
 style and conventions from its ExampleMod). No loader files are included in this repository.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The licence covers this mod only, not the game or the Melvor Mod Loader.

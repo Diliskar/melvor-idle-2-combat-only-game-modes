@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using Godot;
 using MelvorModLoader;
 
-namespace CombatOnlyGamemodes.Ui;
+namespace CombatOnlyGameModes.Ui;
 
 /// <summary>
-/// "Combat Only Gamemodes" in the loader's Mods menu: the open character's mode and what each feature reported.
+/// "Combat Only Game Modes" in the loader's Mods menu: the open character's mode and what each feature reported.
 /// Built the first time it is opened, refreshed twice a second while visible.
 /// </summary>
 public sealed class StatusWindow
@@ -33,7 +33,7 @@ public sealed class StatusWindow
 
     public void Attach()
     {
-        _window = _services.Ctx.AddWindow("Combat Only Gamemodes", Toggle);
+        _window = _services.Ctx.AddWindow("Combat Only Game Modes", Toggle);
         _services.Ctx.Frame += OnFrame;
     }
 
@@ -58,7 +58,7 @@ public sealed class StatusWindow
 
     void Build()
     {
-        _layer = new CanvasLayer { Layer = 110, Visible = false, Name = "CombatOnlyGamemodesStatus" };
+        _layer = new CanvasLayer { Layer = 110, Visible = false, Name = "CombatOnlyGameModesStatus" };
         var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _layer.AddChild(center);
@@ -75,7 +75,7 @@ public sealed class StatusWindow
         column.AddThemeConstantOverride("separation", 8);
         panel.AddChild(column);
 
-        var title = new Label { Text = $"COMBAT ONLY GAMEMODES {Mod.Version}" };
+        var title = new Label { Text = $"COMBAT ONLY GAME MODES {Mod.Version}" };
         title.AddThemeFontSizeOverride("font_size", 20);
         title.AddThemeColorOverride("font_color", Gold);
         column.AddChild(title);

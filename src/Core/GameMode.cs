@@ -1,4 +1,4 @@
-namespace CombatOnlyGamemodes.Core;
+namespace CombatOnlyGameModes.Core;
 
 // Compiled into the unit tests too: no Godot, game or loader types in this file.
 

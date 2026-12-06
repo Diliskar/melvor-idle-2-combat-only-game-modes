@@ -10,7 +10,7 @@ using GamesByMalcs.Melvor2.Saves;
 using Godot;
 using MelvorModLoader;
 
-namespace CombatOnlyGamemodes.Core;
+namespace CombatOnlyGameModes.Core;
 
 /// <summary>
 /// Notices a character being opened and closed, works out its mode and runs the features for it.
@@ -142,7 +142,7 @@ public sealed class SessionWatcher
             foreach (IFeature feature in _features)
             {
                 try { feature.OnMainMenu(_services); }
-                catch (Exception e) { Problem($"{feature.Name}.OnMainMenu failed: {e}"); }
+                catch (Exception e) { Problem($"{feature.Name}: OnMainMenu failed: {e}"); }
             }
         }
     }
@@ -308,7 +308,7 @@ public sealed class SessionWatcher
                 Fail(session, feature, "Start", e);
                 // let it undo whatever it did before it threw
                 try { feature.Stop(session); }
-                catch (Exception stop) { _services.Log($"{feature.Name}.Stop after a failed Start also failed: {stop}"); }
+                catch (Exception stop) { _services.Log($"{feature.Name}: Stop after a failed Start also failed: {stop}"); }
             }
         }
     }
@@ -331,7 +331,7 @@ public sealed class SessionWatcher
 
     void Fail(GameSession session, IFeature feature, string what, Exception e)
     {
-        _services.Log($"{feature.Name}.{what} failed, the feature is off for this character: {e}");
+        _services.Log($"{feature.Name}: {what} failed, the feature is off for this character: {e}");
         session.Report(feature.Name, $"ERROR in {what}: {e.Message} (switched off for this character)");
     }
 

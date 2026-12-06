@@ -4,12 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2.Saves;
 using Godot;
 using Environment = System.Environment;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 // Deleting: the one guarded method that deletes anything, and what it needs.
 public sealed partial class Permadeath

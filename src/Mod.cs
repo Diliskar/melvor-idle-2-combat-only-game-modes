@@ -1,11 +1,11 @@
 using System;
 using System.IO;
-using CombatOnlyGamemodes.Core;
-using CombatOnlyGamemodes.Features;
-using CombatOnlyGamemodes.Ui;
+using CombatOnlyGameModes.Core;
+using CombatOnlyGameModes.Features;
+using CombatOnlyGameModes.Ui;
 using MelvorModLoader;
 
-namespace CombatOnlyGamemodes;
+namespace CombatOnlyGameModes;
 
 /// <summary>
 /// Entry point, created by the Melvor Mod Loader. Adds two game modes chosen at character creation: Combat Only
@@ -18,7 +18,7 @@ public sealed class Mod : IMod
 
     public void OnLoad(ModContext ctx)
     {
-        ctx.Log($"Combat Only Gamemodes {Version}");
+        ctx.Log($"Combat Only Game Modes {Version}");
         var services = new ModServices(ctx, new ModeStore(Path.Combine(ctx.Directory, "modes.json"), ctx.Log));
 
         // started in this order, stopped in the reverse order

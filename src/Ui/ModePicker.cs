@@ -1,10 +1,10 @@
 using System;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2.MainMenu;
 using Godot;
 using MelvorModLoader;
 
-namespace CombatOnlyGamemodes.Ui;
+namespace CombatOnlyGameModes.Ui;
 
 /// <summary>
 /// Adds a "Game mode" row (Standard / Combat Only / Hardcore Combat Only and a short description) to the game's
@@ -103,7 +103,7 @@ public sealed class ModePicker
         _namePanel = Reflect.Get<GamemodeSelectionView, MarginContainer>(view, "CharacterNamePanel");
         Button begin = Reflect.Get<GamemodeSelectionView, Button>(view, "BeginButton");
 
-        var box = new VBoxContainer { Name = "CombatOnlyGamemodesPicker" };
+        var box = new VBoxContainer { Name = "CombatOnlyGameModesPicker" };
         var row = new HBoxContainer();
         row.AddChild(new Label { Text = "Game mode", VerticalAlignment = VerticalAlignment.Center });
         var group = new ButtonGroup();
@@ -162,8 +162,9 @@ public sealed class ModePicker
 
     static string Describe(GameMode mode) => mode switch
     {
+        // The starting items named here must be kept in step with StartingItems.Kit.
         GameMode.CombatOnly => "Only the combat skills can be trained; every other skill is locked. "
-            + "Requirements that need other skills are relaxed, and you start with a few extra items.",
+            + "Requirements that need other skills are relaxed, and you start with 30 Shrimp and a Stone Sword in the bank.",
         GameMode.HardcoreCombatOnly => "Combat Only with permadeath: when this character dies, its save file is "
             + "PERMANENTLY DELETED. There is no way back.",
         _ => "The normal game: every skill can be trained.",

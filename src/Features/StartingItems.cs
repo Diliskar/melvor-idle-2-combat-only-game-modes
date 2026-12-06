@@ -1,11 +1,11 @@
 using System;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2.Components.Inventories;
 using GamesByMalcs.Melvor2.Data.Items;
 using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.Bank;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 /// <summary>
 /// Combat-only modes: a new character finds a few items in its bank (vanilla gives none), once, in the very first
@@ -15,6 +15,7 @@ namespace CombatOnlyGamemodes.Features;
 public sealed class StartingItems : IFeature
 {
     /// <summary>What a new combat-only character gets (item ids confirmed in the game data).</summary>
+    // Keep in step with the Combat Only text in ModePicker.Describe, which names these items to the player.
     static readonly (string ItemId, int Quantity)[] Kit =
     [
         ("MelvorBase:Shrimp", 30),       // food, heals 15
@@ -33,7 +34,7 @@ public sealed class StartingItems : IFeature
     /// </summary>
     const AddItemFlags GiftFlags = AddItemFlags.None;
 
-    public string Name => "StartingItems";
+    public string Name => "Starting items";
 
     public bool AppliesTo(GameMode mode) => mode.IsCombatOnly();
 

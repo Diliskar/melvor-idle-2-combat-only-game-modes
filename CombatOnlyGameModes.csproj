@@ -1,16 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>CombatOnlyGamemodes</AssemblyName>
-    <RootNamespace>CombatOnlyGamemodes</RootNamespace>
+    <AssemblyName>CombatOnlyGameModes</AssemblyName>
+    <RootNamespace>CombatOnlyGameModes</RootNamespace>
     <Version>0.1.0</Version>
+    <!-- The DLL's product version is exactly the Version above (package.ps1 checks it), without a source revision. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Combat Only Game Modes</Product>
+    <AssemblyTitle>Combat Only Game Modes</AssemblyTitle>
+    <Description>A Melvor Idle 2 mod that adds the Combat Only and Hardcore Combat Only game modes.</Description>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType>none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
 
-    <!-- Builds into the repo (bin\Release\CombatOnlyGamemodes.dll), never into the game folder: deploy.ps1 copies it. -->
+    <!-- Builds into the repo (bin\Release\CombatOnlyGameModes.dll), never into the game folder: deploy.ps1 copies it. -->
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>

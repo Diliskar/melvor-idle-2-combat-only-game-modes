@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using GamesByMalcs.Melvor2.Conditions;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 public sealed partial class RequirementRelaxer
 {

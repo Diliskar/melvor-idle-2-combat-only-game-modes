@@ -6,7 +6,7 @@ using GamesByMalcs.Melvor2.Conditions;
 using GamesByMalcs.Melvor2.Entities.Agility;
 using GamesByMalcs.Melvor2.Entities.Astrology.Statistics;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 public sealed partial class RequirementRelaxer
 {

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.GameMenus;
 using GamesByMalcs.Melvor2.GameMenus.Pages;
@@ -10,7 +10,7 @@ using GamesByMalcs.Melvor2.GameMenus.Sidebar;
 using GamesByMalcs.Melvor2.GameMenus.SidebarLegacy;
 using Godot;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 // The UI half of SkillLock: the onboarding flag and header, both sidebars, and the current page.
 public sealed partial class SkillLock

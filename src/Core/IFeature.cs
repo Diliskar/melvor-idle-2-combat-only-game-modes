@@ -1,4 +1,4 @@
-namespace CombatOnlyGamemodes.Core;
+namespace CombatOnlyGameModes.Core;
 
 /// <summary>
 /// One part of the mod that runs while a character is open. <see cref="SessionWatcher"/> calls every method on the

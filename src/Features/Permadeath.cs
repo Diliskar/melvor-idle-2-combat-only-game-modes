@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Components.Statistics;
 using GamesByMalcs.Melvor2.Core;
@@ -13,7 +13,7 @@ using Godot;
 using MelvorModLoader;
 using Environment = System.Environment;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 /// <summary>
 /// Hardcore Combat Only: when the character dies its save is deleted everywhere the game keeps it (local file and

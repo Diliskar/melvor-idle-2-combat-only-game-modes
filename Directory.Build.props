@@ -1,9 +1,14 @@
 <Project>
+  <!-- Optional, untracked settings for this machine (copy Local.props.example to Local.props). Imported first, so
+       the GameDir and LoaderDir it sets win over the defaults below. -->
+  <Import Project="$(MSBuildThisFileDirectory)Local.props" Condition="Exists('$(MSBuildThisFileDirectory)Local.props')" />
+
   <PropertyGroup>
-    <!-- Where the game is installed (only read: the reference DLLs come from here). Override with
+    <!-- Where the game is installed (only read: the reference DLLs come from here). Set it in Local.props or with
          dotnet build -p:GameDir="D:\SteamLibrary\steamapps\common\Melvor Idle 2" -->
-    <GameDir Condition="'$(GameDir)' == ''">E:\Steam\steamapps\common\Melvor Idle 2</GameDir>
-    <!-- Folder holding a built MelvorModLoader.dll to compile against. Override with -p:LoaderDir=... -->
-    <LoaderDir Condition="'$(LoaderDir)' == ''">$(MSBuildThisFileDirectory)..\build\loader-out</LoaderDir>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Melvor Idle 2</GameDir>
+    <!-- Folder holding the MelvorModLoader.dll to compile against: by default the loader installed in the game
+         folder. Set it in Local.props or with -p:LoaderDir=... to use another build of the loader. -->
+    <LoaderDir Condition="'$(LoaderDir)' == ''">$(GameDir)\data_MelvorModLoader_windows_x86_64</LoaderDir>
   </PropertyGroup>
 </Project>

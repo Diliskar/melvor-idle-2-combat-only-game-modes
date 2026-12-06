@@ -1,7 +1,7 @@
 using System;
 using MelvorModLoader;
 
-namespace CombatOnlyGamemodes.Core;
+namespace CombatOnlyGameModes.Core;
 
 /// <summary>The mode chosen on the new-character screen, kept until the next character is opened.</summary>
 public sealed class PendingNewSave

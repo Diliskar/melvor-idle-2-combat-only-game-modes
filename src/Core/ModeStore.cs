@@ -6,7 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 
-namespace CombatOnlyGamemodes.Core;
+namespace CombatOnlyGameModes.Core;
 
 // Compiled into the unit tests too: no Godot, game or loader types in this file.
 
@@ -488,7 +488,7 @@ public sealed class ModeStore
     {
         json.WriteStartObject();
         json.WriteNumber("format", FormatVersion);
-        json.WriteString("note", "Written by the Combat Only Gamemodes mod. key = the character's creation date (UTC ticks).");
+        json.WriteString("note", "Written by the Combat Only Game Modes mod. key = the character's creation date (UTC ticks).");
         json.WriteStartArray("characters");
         foreach (var (key, e) in _characters.OrderBy(kv => kv.Key))
         {

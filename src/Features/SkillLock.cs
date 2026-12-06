@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2.Components.Actions;
 using GamesByMalcs.Melvor2.Components.Experience;
 using GamesByMalcs.Melvor2.Entities;
 using Godot;
 using Environment = System.Environment;
 
-namespace CombatOnlyGamemodes.Features;
+namespace CombatOnlyGameModes.Features;
 
 /// <summary>
 /// Combat-only modes: every non-combat skill gives no XP and cannot run (its actions are stopped, Farming and
@@ -31,7 +31,7 @@ public sealed partial class SkillLock : IFeature
     bool _sweepBroken;
     int _frame;
 
-    public string Name => "SkillLock";
+    public string Name => "Skill lock";
 
     public bool AppliesTo(GameMode mode) => mode.IsCombatOnly();
 

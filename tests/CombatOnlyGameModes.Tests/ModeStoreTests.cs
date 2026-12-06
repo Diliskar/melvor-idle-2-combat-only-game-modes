@@ -3,17 +3,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using CombatOnlyGamemodes.Core;
+using CombatOnlyGameModes.Core;
 using Xunit;
 
-namespace CombatOnlyGamemodes.Tests;
+namespace CombatOnlyGameModes.Tests;
 
 public sealed class ModeStoreTests : IDisposable
 {
     const long Alice = 638_700_000_000_000_001;
     const long Bob = 638_700_000_000_000_002;
 
-    readonly string _dir = Path.Combine(Path.GetTempPath(), "CombatOnlyGamemodes.Tests", Guid.NewGuid().ToString("N"));
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "CombatOnlyGameModes.Tests", Guid.NewGuid().ToString("N"));
     readonly List<string> _log = new();
 
     public ModeStoreTests() => Directory.CreateDirectory(_dir);
