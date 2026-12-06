@@ -52,8 +52,8 @@ requirements stay as they are, and Agility stays locked.
 Turning it off keeps bank slots already bought and items already dropped; only new ones stop.
 Offline progress (the time the game was closed, worked out when you open the character) always uses the game's
 normal drops, every time; the extra drops only come while you play.
-The added drops and the bank-slot change were tried in the game in a test setup; choosing Rebalance per
-character is new and has not been tested in the game yet.
+Tested in the game: the switch, the bank-slot change and that added drops work. The drop rates themselves are
+first values and may change.
 
 =============================== WARNINGS ===============================
 - Hardcore Combat Only PERMANENTLY deletes the character's save, its backups and its cloud copies when the
