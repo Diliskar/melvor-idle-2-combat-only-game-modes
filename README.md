@@ -85,9 +85,11 @@ The other bank-slot purchases and every other Shop requirement stay as the game 
 locked. The mod saves only whether the switch is on (in `modes.json`); its changes to the game's drops and Shop
 are made again each time a character is opened and are not saved. Turning the switch off keeps the bank slots
 already bought and the items already dropped, but no new ones come. The switch is applied only once a character
-is open, after the game has worked out the progress made while the game was closed: that offline progress always
-uses the game's normal drops, every time a character is opened. Tested in the game: the switch, the bank-slot
-change and that added drops work. The drop rates themselves are first values and may change.
+is open, after the game has worked out the progress made while the game was closed: that progress uses the game's
+normal drops, every time a character is opened. From then on the extra drops apply, including in the catch-up the
+game runs while a character stays open (after the PC slept, for example). Tested in the game: the switch, the
+bank-slot change, the added drops and the catch-up with a character open. The drop rates themselves are first
+values and may change.
 
 ## How the mode is stored
 

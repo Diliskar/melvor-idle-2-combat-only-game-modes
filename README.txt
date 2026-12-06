@@ -53,8 +53,9 @@ skill instead, same price: Woodcutting -> Attack, Firemaking -> Strength, Fishin
 Hitpoints, Mining -> Ranged, Smithing -> Magic, Crafting -> Prayer, Fletching -> Slayer. All other Shop
 requirements stay as they are, and Agility stays locked.
 Turning it off keeps bank slots already bought and items already dropped; only new ones stop.
-Offline progress (the time the game was closed, worked out when you open the character) always uses the game's
-normal drops, every time; the extra drops only come while you play.
+The extra drops come while the character is open, including the catch-up the game runs when the character
+stayed open (after the PC slept, for example). The progress for the time the game was closed, worked out when
+you open the character, uses the game's normal drops: the mod is not active yet at that moment.
 Tested in the game: the switch, the bank-slot change and that added drops work. The drop rates themselves are
 first values and may change.
 
