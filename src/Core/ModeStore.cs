@@ -26,6 +26,8 @@ namespace CombatOnlyGameModes.Core;
 /// - While the file exists but cannot be read, the queries that can lead to deleting a save (IsDead,
 ///   DeadCharacters, GetSaveIds, TryGetCharacterBySave) answer false/empty; GetMode and IsKnown answer from the last
 ///   successful read; <see cref="IsReadable"/> tells which case it is.
+/// - The per-character Rebalance flag only counts for a combat-only character and plays no part in any of the queries
+///   above; GetRebalance answers from the last successful read like GetMode.
 /// </summary>
 public sealed class ModeStore
 {
@@ -36,6 +38,8 @@ public sealed class ModeStore
         public GameMode Mode;
         public string Name = "";
         public List<Guid> Saves = new();
+        /// <summary>Whether the Rebalance switch is on for this character. Only counts for a combat-only character.</summary>
+        public bool Rebalance;
         public bool Dead;
         public string? DeathReason;
         public DateTime? DiedUtc;
@@ -160,6 +164,51 @@ public sealed class ModeStore
                 if (!_characters.TryGetValue(characterKey, out Entry? e)) return false;
                 if (e.Saves.Contains(saveId)) return null;
                 e.Saves.Add(saveId);
+                return true;
+            });
+        }
+    }
+
+    /// <summary>
+    /// Whether the Rebalance switch is on for the character. False for key 0, unknown characters and characters that
+    /// are not Combat Only or Hardcore Combat Only (whatever the file says). When the file exists but cannot be read
+    /// right now, answers from the last successful read.
+    /// </summary>
+    public bool GetRebalance(long characterKey)
+    {
+        if (characterKey == 0) return false;
+        lock (_gate)
+        {
+            Reload();
+            return _characters.TryGetValue(characterKey, out Entry? e) && e.Mode.IsCombatOnly() && e.Rebalance;
+        }
+    }
+
+    /// <summary>
+    /// Turns the Rebalance switch on or off for a known combat-only character. True when the value is on disk for that
+    /// character now (also when it already was); false (logged, nothing changed in memory either) for key 0, unknown
+    /// characters, characters that are not Combat Only or Hardcore Combat Only, or when it could not be written.
+    /// </summary>
+    public bool SetRebalance(long characterKey, bool on)
+    {
+        if (characterKey == 0)
+        {
+            Log($"SetRebalance ignored: the character has no creation date (rebalance {on}).");
+            return false;
+        }
+        lock (_gate)
+        {
+            return Change($"set rebalance {(on ? "on" : "off")} for character {characterKey}", () =>
+            {
+                // judged after the re-read inside the lock file: the other copy of the game may have changed the entry
+                if (!_characters.TryGetValue(characterKey, out Entry? e) || !e.Mode.IsCombatOnly())
+                {
+                    GameMode mode = e?.Mode ?? GameMode.Standard;
+                    Log($"Rebalance not set for character {characterKey}: it is {(e == null ? "unknown" : mode.DisplayName())}, not combat-only.");
+                    return false;
+                }
+                if (e.Rebalance == on) return null;
+                e.Rebalance = on;
                 return true;
             });
         }
@@ -307,7 +356,7 @@ public sealed class ModeStore
     static Dictionary<long, Entry> Copy(Dictionary<long, Entry> source) =>
         source.ToDictionary(kv => kv.Key, kv => new Entry
         {
-            Mode = kv.Value.Mode, Name = kv.Value.Name, Saves = new List<Guid>(kv.Value.Saves), Dead = kv.Value.Dead,
+            Mode = kv.Value.Mode, Name = kv.Value.Name, Saves = new List<Guid>(kv.Value.Saves), Rebalance = kv.Value.Rebalance, Dead = kv.Value.Dead,
             DeathReason = kv.Value.DeathReason, DiedUtc = kv.Value.DiedUtc, SeenAfterDeath = kv.Value.SeenAfterDeath,
             LastSeenAfterDeathUtc = kv.Value.LastSeenAfterDeathUtc, LastSeenAfterDeathReason = kv.Value.LastSeenAfterDeathReason,
         });
@@ -423,6 +472,7 @@ public sealed class ModeStore
             {
                 Mode = ParseMode(item, key),
                 Name = GetString(item, "name") ?? "",
+                Rebalance = item.TryGetProperty("rebalance", out JsonElement rebalance) && rebalance.ValueKind == JsonValueKind.True,
                 Dead = item.TryGetProperty("dead", out JsonElement dead) && dead.ValueKind == JsonValueKind.True,
                 DeathReason = GetString(item, "deathReason"),
                 DiedUtc = GetUtc(item, "diedUtc"),
@@ -498,6 +548,7 @@ public sealed class ModeStore
                 json.WriteString("createdUtc", new DateTime(key, DateTimeKind.Utc).ToString("u", CultureInfo.InvariantCulture));   // for people reading the file
             json.WriteString("name", e.Name);
             json.WriteString("mode", e.Mode.ToString());
+            json.WriteBoolean("rebalance", e.Rebalance);
             json.WriteStartArray("saves");
             foreach (Guid id in e.Saves) json.WriteStringValue(id.ToString("D"));
             json.WriteEndArray();

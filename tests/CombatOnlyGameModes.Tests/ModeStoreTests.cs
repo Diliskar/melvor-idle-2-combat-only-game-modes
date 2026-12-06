@@ -401,6 +401,240 @@ public sealed class ModeStoreTests : IDisposable
         Assert.False(reopened.IsDead(Bob));
     }
 
+    // ---- the per-character Rebalance flag ----
+
+    [Theory]
+    [InlineData(GameMode.CombatOnly)]
+    [InlineData(GameMode.HardcoreCombatOnly)]
+    [InlineData(GameMode.Standard)]
+    public void Rebalance_NewCharacter_IsOff(GameMode mode)
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, mode, "Alice", Guid.NewGuid());
+
+        Assert.False(store.GetRebalance(Alice));
+        Assert.False(NewStore().GetRebalance(Alice));
+        Assert.Contains("\"rebalance\": false", File.ReadAllText(FilePath));
+    }
+
+    [Theory]
+    [InlineData(GameMode.CombatOnly)]
+    [InlineData(GameMode.HardcoreCombatOnly)]
+    public void SetRebalance_CombatOnlyCharacter_OnThenOff(GameMode mode)
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, mode, "Alice", Guid.NewGuid());
+
+        Assert.True(store.SetRebalance(Alice, true));
+        Assert.True(store.GetRebalance(Alice));
+        Assert.True(NewStore().GetRebalance(Alice));
+
+        Assert.True(store.SetRebalance(Alice, false));
+        Assert.False(store.GetRebalance(Alice));
+        Assert.False(NewStore().GetRebalance(Alice));
+        Assert.Equal(mode, NewStore().GetMode(Alice));
+    }
+
+    [Fact]
+    public void SetRebalance_SurvivesNewInstance()
+    {
+        NewStore().SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid());
+        Assert.True(NewStore().SetRebalance(Alice, true));
+
+        Assert.True(NewStore().GetRebalance(Alice));
+    }
+
+    [Fact]
+    public void SetRebalance_SameValueAgain_ReturnsTrue()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid());
+
+        Assert.True(store.SetRebalance(Alice, true));
+        Assert.True(store.SetRebalance(Alice, true));
+        Assert.True(store.GetRebalance(Alice));
+        Assert.False(store.SetRebalance(Bob, false));   // unknown: refused even when the value would be the default
+        Assert.True(store.SetRebalance(Alice, false));
+        Assert.True(store.SetRebalance(Alice, false));
+        Assert.False(NewStore().GetRebalance(Alice));
+    }
+
+    [Fact]
+    public void SetRebalance_KeyZeroUnknownAndStandard_Refused_NothingChanged()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Bob, GameMode.Standard, "Bob", Guid.NewGuid());
+        string before = File.ReadAllText(FilePath);
+
+        Assert.False(store.SetRebalance(0, true));
+        Assert.False(store.SetRebalance(Alice, true));
+        Assert.False(store.SetRebalance(Bob, true));
+
+        Assert.False(store.GetRebalance(0));
+        Assert.False(store.GetRebalance(Alice));
+        Assert.False(store.GetRebalance(Bob));
+        Assert.False(store.IsKnown(Alice));
+        Assert.Equal(GameMode.Standard, store.GetMode(Bob));
+        Assert.Equal(before, File.ReadAllText(FilePath));
+        Assert.False(NewStore().GetRebalance(Bob));
+    }
+
+    [Fact]
+    public void GetRebalance_HandWrittenOnStandardCharacter_False()
+    {
+        File.WriteAllText(FilePath, $"{{ \"characters\": [ {{ \"key\": {Alice}, \"mode\": \"Standard\", \"rebalance\": true }}, {{ \"key\": {Bob}, \"mode\": \"Weird\", \"rebalance\": true }} ] }}");
+
+        ModeStore store = NewStore();
+
+        Assert.False(store.GetRebalance(Alice));
+        Assert.False(store.GetRebalance(Bob));
+        Assert.False(store.SetRebalance(Alice, true));
+    }
+
+    [Fact]
+    public void SetMode_And_RememberSave_KeepRebalance()
+    {
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid(), third = Guid.NewGuid();
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Alice", first);
+        Assert.True(store.SetRebalance(Alice, true));
+
+        Assert.True(store.SetMode(Alice, GameMode.CombatOnly, "Alice", second));   // same character, another save id
+        Assert.True(store.GetRebalance(Alice));
+        Assert.True(store.RememberSave(Alice, third));
+        Assert.True(store.GetRebalance(Alice));
+
+        ModeStore reopened = NewStore();
+        Assert.True(reopened.GetRebalance(Alice));
+        Assert.Equal(new[] { first, second, third }, reopened.GetSaveIds(Alice).ToArray());
+    }
+
+    [Fact]
+    public void MarkDead_KeepsRebalance_AndDeathQueriesAnswerAsBefore()
+    {
+        Guid save = Guid.NewGuid();
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", save);
+        store.SetMode(Bob, GameMode.HardcoreCombatOnly, "Bob", Guid.NewGuid());
+        Assert.True(store.SetRebalance(Alice, true));
+
+        Assert.True(store.MarkDead(Alice, "Killed by a chicken"));
+
+        ModeStore reopened = NewStore();
+        Assert.True(reopened.GetRebalance(Alice));
+        Assert.True(reopened.IsDead(Alice));
+        Assert.False(reopened.IsDead(Bob));
+        Assert.Equal(new[] { Alice }, reopened.DeadCharacters);
+        Assert.Equal(new[] { save }, reopened.GetSaveIds(Alice).ToArray());
+        Assert.True(reopened.TryGetCharacterBySave(save, out long key));
+        Assert.Equal(Alice, key);
+    }
+
+    [Fact]
+    public void Rebalance_DoesNotChangeDeathQueries_ForLivingCharacter()
+    {
+        Guid save = Guid.NewGuid();
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", save);
+
+        Assert.True(store.SetRebalance(Alice, true));
+
+        Assert.False(store.IsDead(Alice));
+        Assert.Empty(store.DeadCharacters);
+        Assert.Equal(new[] { save }, store.GetSaveIds(Alice).ToArray());
+    }
+
+    [Fact]
+    public void SetRebalance_WhenWriteFails_ReturnsFalse_AndFlagUnchanged()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid());
+
+        using (Hold(FileShare.Read))   // readable, but cannot be replaced
+        {
+            Assert.False(store.SetRebalance(Alice, true));
+            Assert.False(store.GetRebalance(Alice));
+        }
+
+        Assert.False(store.GetRebalance(Alice));
+        Assert.False(NewStore().GetRebalance(Alice));
+        Assert.DoesNotContain("\"rebalance\": true", File.ReadAllText(FilePath));
+
+        // and the other way round: a flag that is on stays on
+        Assert.True(store.SetRebalance(Alice, true));
+        using (Hold(FileShare.Read))
+        {
+            Assert.False(store.SetRebalance(Alice, false));
+            Assert.True(store.GetRebalance(Alice));
+        }
+        Assert.True(store.GetRebalance(Alice));
+        Assert.True(NewStore().GetRebalance(Alice));
+    }
+
+    [Fact]
+    public void GetRebalance_WhenFileUnreadable_AnswersFromLastRead()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid());
+        Assert.True(store.SetRebalance(Alice, true));
+
+        using (Hold(FileShare.None))
+        {
+            Assert.True(store.GetRebalance(Alice));
+            Assert.False(store.SetRebalance(Alice, false));
+        }
+
+        Assert.True(store.GetRebalance(Alice));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(", \"rebalance\": false")]
+    [InlineData(", \"rebalance\": \"yes\"")]
+    [InlineData(", \"rebalance\": \"true\"")]
+    [InlineData(", \"rebalance\": 1")]
+    [InlineData(", \"rebalance\": null")]
+    [InlineData(", \"rebalance\": [ true ]")]
+    public void Rebalance_AnythingButJsonTrue_ReadsFalse_NotCorrupt(string property)
+    {
+        File.WriteAllText(FilePath, $"{{ \"characters\": [ {{ \"key\": {Alice}, \"mode\": \"CombatOnly\"{property} }} ] }}");
+
+        ModeStore store = NewStore();
+
+        Assert.False(store.GetRebalance(Alice));
+        Assert.Equal(GameMode.CombatOnly, store.GetMode(Alice));
+        Assert.True(File.Exists(FilePath));
+        Assert.Empty(Directory.GetFiles(_dir, "modes.json.corrupt-*"));
+    }
+
+    [Fact]
+    public void Rebalance_HandWrittenTrue_ReadsTrue()
+    {
+        File.WriteAllText(FilePath, $"{{ \"characters\": [ {{ \"key\": {Alice}, \"mode\": \"HardcoreCombatOnly\", \"rebalance\": true }} ] }}");
+
+        Assert.True(NewStore().GetRebalance(Alice));
+    }
+
+    [Fact]
+    public void SetRebalance_FileHoldsTrueForThatCharacter_FalseForAnother()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid());
+        store.SetMode(Bob, GameMode.HardcoreCombatOnly, "Bob", Guid.NewGuid());
+
+        Assert.True(store.SetRebalance(Alice, true));
+
+        string json = File.ReadAllText(FilePath);
+        Assert.Contains("\"rebalance\": true", json);
+        Assert.Contains("\"rebalance\": false", json);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        foreach (System.Text.Json.JsonElement c in doc.RootElement.GetProperty("characters").EnumerateArray())
+        {
+            bool expected = c.GetProperty("key").GetInt64() == Alice;
+            Assert.Equal(expected, c.GetProperty("rebalance").GetBoolean());
+        }
+    }
+
     [Fact]
     public void GameModeExtensions_Flags()
     {
