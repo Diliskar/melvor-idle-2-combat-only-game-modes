@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!-- Where the game is installed (only read: the reference DLLs come from here). Override with
+         dotnet build -p:GameDir="D:\SteamLibrary\steamapps\common\Melvor Idle 2" -->
+    <GameDir Condition="'$(GameDir)' == ''">E:\Steam\steamapps\common\Melvor Idle 2</GameDir>
+    <!-- Folder holding a built MelvorModLoader.dll to compile against. Override with -p:LoaderDir=... -->
+    <LoaderDir Condition="'$(LoaderDir)' == ''">$(MSBuildThisFileDirectory)..\build\loader-out</LoaderDir>
+  </PropertyGroup>
+</Project>
