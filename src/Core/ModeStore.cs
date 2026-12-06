@@ -126,9 +126,24 @@ public sealed class ModeStore
 
     /// <summary>
     /// Records a character's mode, name and save id. Ignored for key 0 (returns false). True when the change is on
-    /// disk; false (logged, nothing changed in memory either) when it could not be written.
+    /// disk; false (logged, nothing changed in memory either) when it could not be written. Leaves the Rebalance flag
+    /// as it is.
     /// </summary>
-    public bool SetMode(long characterKey, GameMode mode, string characterName, Guid saveId)
+    public bool SetMode(long characterKey, GameMode mode, string characterName, Guid saveId) =>
+        RecordMode(characterKey, mode, characterName, saveId, rebalance: null);
+
+    /// <summary>
+    /// Records a new character's mode, name, save id and Rebalance choice in one write, so the choice cannot be lost
+    /// between two writes. Does what the four-argument SetMode does and sets the Rebalance flag to
+    /// <paramref name="rebalance"/> for a Combat Only or Hardcore Combat Only character, to false for any other mode.
+    /// Ignored for key 0 (returns false). True when the change is on disk; false (logged, nothing changed in memory
+    /// either) when it could not be written.
+    /// </summary>
+    public bool SetMode(long characterKey, GameMode mode, string characterName, Guid saveId, bool rebalance) =>
+        RecordMode(characterKey, mode, characterName, saveId, rebalance);
+
+    /// <summary>Both SetMode overloads; a null <paramref name="rebalance"/> leaves the flag as it is.</summary>
+    bool RecordMode(long characterKey, GameMode mode, string characterName, Guid saveId, bool? rebalance)
     {
         if (characterKey == 0)
         {
@@ -143,6 +158,7 @@ public sealed class ModeStore
                 e.Mode = mode;
                 e.Name = characterName ?? "";
                 if (saveId != Guid.Empty && !e.Saves.Contains(saveId)) e.Saves.Add(saveId);
+                if (rebalance is { } on) e.Rebalance = on && mode.IsCombatOnly();
                 return true;
             });
         }
