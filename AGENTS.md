@@ -1,0 +1,146 @@
+# AGENTS.md
+
+Guidance for AI agents (and humans) working on **Combat Only Game Modes**, a mod for Melvor Idle 2.
+`README.md` describes the mod for readers; this file is the working rules.
+
+## What this is
+
+One C# DLL (`CombatOnlyGameModes.dll`, .NET 10) loaded into the game by the unofficial
+[Melvor Mod Loader](https://github.com/falorfrozen-cmd/MelvorModLoader). It adds a "Game mode" choice to the
+new-character screen:
+
+- **Standard**: the normal game.
+- **Combat Only**: the 17 non-combat skills are locked and hidden, requirements that depend on them are relaxed,
+  and a new character starts with 30 Shrimp and 1 Stone Sword in the bank.
+- **Hardcore Combat Only**: Combat Only plus permadeath. On death the save, its rolling backups and its cloud
+  copies are deleted through the game's own save system. Deaths during offline progress count.
+
+The game (Godot 4 + C#) has no mod API and no working game-mode system of its own. The loader does **not** patch
+methods: there is no Harmony. Everything is done by calling public game members, subscribing to C# events,
+touching the Godot scene tree, and reading private members by reflection.
+
+## Layout
+
+| Path | Purpose |
+|:--|:--|
+| `src/Mod.cs` | `IMod` entry point; registers the features in order: RequirementRelaxer, SkillLock, StartingItems, Permadeath |
+| `src/Core/GameMode.cs` | The mode enum and helpers. Pure (no Godot/game types) |
+| `src/Core/ModeStore.cs` | `modes.json`: character → mode, save ids, death mark. Pure; unit-tested |
+| `src/Core/SessionWatcher.cs` | Detects a character opening/closing (`Main.StateChanged`), resolves its mode, runs the features |
+| `src/Core/GameSession.cs`, `IFeature.cs`, `ModServices.cs` | The contract every feature is written against |
+| `src/Core/Reflect.cs` | Reflection helpers that fail with a clear "game was updated?" error |
+| `src/Ui/ModePicker.cs` | The "Game mode" row on the new-character screen |
+| `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1) |
+| `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, pages unlocked |
+| `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
+| `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
+| `src/Features/Permadeath*.cs` | Death detection, the guarded delete, the main-menu sweep, the death notice |
+| `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs` and `ModeStore.cs` (linked source files) |
+
+## Build, test, package
+
+```powershell
+dotnet build CombatOnlyGameModes.csproj -c Release    # -> bin\Release\CombatOnlyGameModes.dll, 0 warnings expected
+dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
+.\package.ps1                                         # -> dist\CombatOnlyGameModes-<version>.zip (DLL + README.txt only)
+.\deploy.ps1                                          # copies only the DLL into <game>\mods\CombatOnlyGameModes\
+```
+
+- The build needs the game and an installed loader for reference DLLs. If the game is not in the default Steam
+  path, copy `Local.props.example` to `Local.props` (untracked) and set `GameDir`.
+- `TreatWarningsAsErrors` and nullable are on. No NuGet packages in the mod project.
+- The game locks the mod DLL while it runs: close the game before `deploy.ps1`.
+- The build never writes into the game folder; only `deploy.ps1` does.
+
+## Rules that must not be broken
+
+### Threads
+- Godot nodes, game state, the save APIs and the destructive paths of the store: **main thread only**.
+- The game computes offline progress on a worker thread while the scene tree is paused. Game events (a death, an
+  action starting) can fire there: such handlers may only set flags. Real work happens in a `session.Frame`
+  handler, which is never raised during offline progress.
+- Features start on the first frame after a character opens, not at detection time.
+
+### Private game members
+- Reach them only through `Reflect` or a local helper, and put the decompiled `file:line` they rely on in a
+  comment next to each use.
+- Fail closed: a missing member disables that one sub-step, is reported in the status window, and never crashes
+  the game or the other features. On the permadeath path a missing member means **nothing is deleted**.
+
+### Permadeath (this code deletes real save files)
+- `GuardedDelete` in `Permadeath.Deletion.cs` is the **only** place that may call a delete API. It trusts no
+  caller and re-checks everything against `modes.json` read from disk.
+- A save is deleted only if its id is not empty, the store is readable, the character is Hardcore Combat Only
+  and durably marked dead, and the id is recorded under **exactly that one character**.
+- `MarkDead` comes before any delete. If it throws or returns false, nothing happens.
+- Never `DeleteSaveWithIdAsync(..., backup: true)` (it writes a new backup first). Never delete save files with
+  `System.IO`; only the game's own save sources delete.
+- Nothing destructive for Standard or Combat Only characters, unknown characters (key 0), an unreadable or
+  corrupt `modes.json`, or a closed session. When in doubt a character is Standard and alive.
+- Any change here needs an independent review of the whole delete path, and a dry-run test in the game first
+  (an empty `permadeath.dryrun` file in the mod folder makes a death log what it would delete and delete nothing).
+
+### The mode store
+- A character is keyed by its creation date (`MelvorBase:CharacterCreationDate`, stored inside the save), not by
+  save id, so copies and restored backups share a character's mode and fate.
+- `modes.json` is the only record of each character's mode. Its JSON keys, the file names in the mod folder
+  (`modes.json`, `modes.json.lock`, `relaxed-requirements.txt`, `permadeath.dryrun`) and the folder/DLL name
+  `CombatOnlyGameModes` are permanent once released: changing them orphans players' characters.
+- A write that did not reach the disk is rolled back and reported to the caller. A session never runs in a mode
+  that is not on disk.
+- `ModeStore.cs` and `GameMode.cs` must stay free of Godot, game and loader types so the tests can link them.
+  New pure logic gets unit tests.
+
+### Players' saves
+- Never write into the game's save folder, and never restore a save by copying files there: with Steam cloud
+  sync on, the game deletes local save files the cloud does not know at its next start. The supported way to put
+  a save back is the game's own **Import** button (the import string is the Base64 of the save file's bytes).
+- Never launch destructive tests against a real character. Use a throwaway character and the dry-run marker.
+
+### Game and loader files
+- Never commit game files, decompiled game code or extracted game data, and never copy loader files into this
+  repository (the loader's licence forbids redistributing it). Citing type and member names is fine.
+- The game's own identifiers that contain "Gamemode" (`GamemodeSelectionView`, `NewSaveConfig.GamemodeId`, ...)
+  are not ours to rename.
+
+## Design decisions already made (do not undo without the owner)
+
+- Shop purchase requirements are **not** relaxed (`RelaxShopRequirements = false` in `RequirementRelaxer.cs`).
+  The Shop page itself stays visible. Shop balance is an open design question for the owner.
+- Relaxed condition types: `Level`, `AgilityTechniqueLevel`, `AstrologyEventStatistic` on a non-combat skill
+  (threshold lowered in place), and `QuestComplete` on regular areas and enemies except quest MQ1 (waived).
+  Untouched: combat-skill requirements, `QuestStepActive`, item-equipped gates, shop purchases, `DemoLocked`.
+- Still locked on purpose: Stonehopper Cave (Gas Mask is craft-only) and quest-step-only content.
+- Offline deaths count for Hardcore.
+- The mode picker is a row above the Begin button, shown after the game's own mode panel is selected.
+- Names: display name "Combat Only Game Modes"; status-window labels "Requirements", "Skill lock",
+  "Starting items", "Permadeath".
+
+## Finding things out about the game
+
+Nothing about the game's internals is documented; read the code and the data.
+
+- Decompile `<game>\data_GamesByMalcs.Melvor2_windows_x86_64\GamesByMalcs.Melvor2.dll` with `ilspycmd -p -o <dir>`
+  into a folder **outside** this repository and read it there.
+- The game data (`Data/Packages/MelvorBase.json`: items, areas, requirements, shop) sits unencrypted in the PCK
+  embedded in `Melvor2.exe`. Requirement conditions look like
+  `{"Type":"MelvorBase:Level","Data":{"Component":{"Entity":"MelvorBase:Astrology",...},"Level":75,"IsOr":false}}`.
+- Counts in the docs (121 relaxed requirements, 17 non-combat skills) are for game 0.11.8-alpha.1. Recount after
+  a game update; the mod computes them at runtime.
+
+## Verifying a change
+
+1. Build with 0 warnings and run the tests.
+2. For anything that touches game behaviour, run it in the game: the loader writes `MelvorModLoader.log` in the
+   game folder (rewritten on every start), the status window shows what each feature did, and
+   `relaxed-requirements.txt` in the mod folder lists every relaxed requirement.
+3. A build that has not been run in the game is not verified, whatever the tests say. Say so plainly.
+4. After a game update expect breakage: check the log for "game was updated?" lines first.
+
+## Commits and publishing
+
+- Small, descriptive commits. A `Co-Authored-By` trailer for AI assistance is fine; do not add session links.
+- Do not push, create remote repositories, upload to Nexus Mods or otherwise publish anything unless the owner
+  asks for it in that session.
+- Version: `<Version>` in the csproj; the zip name, `README.txt` and the Nexus file must carry the same number.
+  Tested versions (game and loader) are stated in `README.txt` and must be updated when re-tested.
