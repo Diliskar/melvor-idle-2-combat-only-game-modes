@@ -58,7 +58,7 @@ public sealed partial class RequirementRelaxer : IFeature
 
     // Reflection lookups are made once per game run; a missing member disables only its condition type.
     static Thresholds? s_thresholds;
-    static GroupSurgery? s_surgery;
+    static ConditionGroupSurgery? s_surgery;
     static string? s_surgeryMissing;
     static bool s_lookedUp;
 
@@ -71,7 +71,7 @@ public sealed partial class RequirementRelaxer : IFeature
         if (!s_lookedUp)
         {
             s_thresholds = Thresholds.Find();
-            s_surgery = GroupSurgery.Find(out s_surgeryMissing);
+            s_surgery = ConditionGroupSurgery.Find(out s_surgeryMissing);
             s_lookedUp = true;
         }
         var pass = new Pass(session, s_thresholds!, s_surgery, s_surgeryMissing);
@@ -90,7 +90,7 @@ public sealed partial class RequirementRelaxer : IFeature
     {
         readonly GameSession _session;
         readonly Thresholds _thresholds;
-        readonly GroupSurgery? _surgery;
+        readonly ConditionGroupSurgery? _surgery;
         readonly Dictionary<string, string> _disabled = new();
         readonly HashSet<IGameEntity> _nonCombat;
         readonly HashSet<ConditionGroup> _seenGroups = new(ReferenceEqualityComparer.Instance);
@@ -101,7 +101,7 @@ public sealed partial class RequirementRelaxer : IFeature
         readonly Dictionary<string, int> _disabledHits = new();
         int _nullGroups;
 
-        public Pass(GameSession session, Thresholds thresholds, GroupSurgery? surgery, string? surgeryMissing)
+        public Pass(GameSession session, Thresholds thresholds, ConditionGroupSurgery? surgery, string? surgeryMissing)
         {
             _session = session;
             _thresholds = thresholds;
