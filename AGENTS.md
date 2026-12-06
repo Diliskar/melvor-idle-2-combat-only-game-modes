@@ -25,17 +25,17 @@ touching the Godot scene tree, and reading private members by reflection.
 |:--|:--|
 | `src/Mod.cs` | `IMod` entry point; registers the features in order: RequirementRelaxer, Rebalance, SkillLock, StartingItems, Permadeath |
 | `src/Core/GameMode.cs` | The mode enum and helpers. Pure (no Godot/game types) |
-| `src/Core/ModeStore.cs` | `modes.json`: character → mode, save ids, death mark. Pure; unit-tested |
+| `src/Core/ModeStore.cs` | `modes.json`: character → mode, save ids, death mark, Rebalance switch. Pure; unit-tested |
 | `src/Core/SessionWatcher.cs` | Detects a character opening/closing (`Main.StateChanged`), resolves its mode, runs the features |
 | `src/Core/GameSession.cs`, `IFeature.cs`, `ModServices.cs` | The contract every feature is written against |
 | `src/Core/Reflect.cs` | Reflection helpers that fail with a clear "game was updated?" error |
 | `src/Core/ConditionGroupSurgery.cs` | Replaces one condition inside a `ConditionGroup`, keeping a listening group consistent. Used by RequirementRelaxer and Rebalance |
 | `src/Core/RebalanceTable.cs` | The Rebalance drops and bank-slot moves (and the test-mode additions) as data, with `Validate()`. Pure; unit-tested |
-| `src/Ui/ModePicker.cs` | The "Game mode" row on the new-character screen |
-| `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1) |
+| `src/Ui/ModePicker.cs` | The "Game mode" row and the "Rebalance" tick box on the new-character screen |
+| `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1), with the Rebalance button for the open character |
 | `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, pages unlocked |
 | `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
-| `src/Features/Rebalance*.cs` | The optional "Rebalance" switch: adds the enemy drops and re-points the bank-slot requirements of `RebalanceTable` |
+| `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy drops and re-points the bank-slot requirements of `RebalanceTable` |
 | `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
 | `src/Features/Permadeath*.cs` | Death detection, the guarded delete, the main-menu sweep, the death notice |
 | `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs`, `ModeStore.cs` and `RebalanceTable.cs` (linked source files) |
@@ -86,9 +86,10 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
 ### The mode store
 - A character is keyed by its creation date (`MelvorBase:CharacterCreationDate`, stored inside the save), not by
   save id, so copies and restored backups share a character's mode and fate.
-- `modes.json` is the only record of each character's mode. Its JSON keys, the file names in the mod folder
-  (`modes.json`, `modes.json.lock`, `relaxed-requirements.txt`, `permadeath.dryrun`, `rebalance.enabled`) and the
-  folder/DLL name `CombatOnlyGameModes` are permanent once released: changing them orphans players' characters.
+- `modes.json` is the only record of each character's mode and Rebalance switch. Its JSON keys (including
+  `"rebalance"`), the file names in the mod folder (`modes.json`, `modes.json.lock`, `relaxed-requirements.txt`,
+  `permadeath.dryrun`) and the folder/DLL name `CombatOnlyGameModes` are permanent once released: changing them
+  orphans players' characters.
 - A write that did not reach the disk is rolled back and reported to the caller. A session never runs in a mode
   that is not on disk.
 - `ModeStore.cs`, `GameMode.cs` and `RebalanceTable.cs` must stay free of Godot, game and loader types so the
@@ -119,10 +120,14 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
 - The mode picker is a row above the Begin button, shown after the game's own mode panel is selected.
 - Names: display name "Combat Only Game Modes"; status-window labels "Requirements", "Rebalance", "Skill lock",
   "Starting items", "Permadeath".
-- The owner's answer to the shop balance is the **Rebalance** switch: an empty file `rebalance.enabled` in the mod
-  folder, **off** by default (without the file nothing in the game data is touched). On, Combat Only and Hardcore
-  Combat Only characters get the drops and bank-slot moves of `RebalanceTable.cs`; the numbers there are the
-  owner's and change only with the owner. Turning it off keeps slots already bought and items already dropped.
+- The owner's answer to the shop balance is the **Rebalance** switch, set **per character**: a "Rebalance" tick
+  box on the new-character screen (shown for Combat Only and Hardcore Combat Only) and a button in the status
+  window (F1) for the open character. It is stored as the key `"rebalance"` (true/false) in the character's record
+  in `modes.json`, **off** by default (characters without the key are off, and with it off nothing in the game data
+  is touched). It is read when the character opens, so a change applies the next time the character is opened.
+  On, Combat Only and Hardcore Combat Only characters get the drops and bank-slot moves of `RebalanceTable.cs`;
+  the numbers there are the owner's and change only with the owner. Turning it off keeps slots already bought and
+  items already dropped. (The earlier mod-folder file `rebalance.enabled` is gone; it was never released.)
   - Every added drop is its own roll (a separate drop table on the enemy), so existing drop chances do not change.
   - Bank slots: the three tiers of 8 non-combat skills move to the 8 combat skills, level and price unchanged:
     Woodcutting → Attack, Firemaking → Strength, Fishing → Defence, Cooking → Hitpoints, Mining → Ranged,
@@ -130,10 +135,11 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   - `RelaxShopRequirements` stays `false`; the bank-slot moves are the only shop change. Agility stays locked,
     including its shop.
   - Mithril Bar and Elk Leather are deliberately left out (no combat source yet; on the owner's to-improve list).
-- `rebalance.test` is a developer tool, honoured only together with `rebalance.enabled`: it adds two rolls on the
-  Golbin (50 Dawnsteel Bars at 100%, 1 Steel Gloves at 50%) and lowers the eight tier-1 bank-slot moves to level
-  2, so a multi-roll enemy and a shop condition swap can be seen working on a new character. The status window
-  says `TEST MODE` while it is on. It is never packaged and not mentioned in the READMEs.
+- `rebalance.test` is a developer tool (a file in the mod folder), honoured only for a character whose Rebalance is
+  on: it adds two rolls on the Golbin (50 Dawnsteel Bars at 100%, 1 Steel Gloves at 50%) and lowers the eight
+  tier-1 bank-slot moves to level 2, so a multi-roll enemy and a shop condition swap can be seen working on a new
+  character. The status window says `TEST MODE` while it is on. It is never packaged and not mentioned in the
+  READMEs.
 
 ## Finding things out about the game
 

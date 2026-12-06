@@ -49,10 +49,11 @@ and the log show.
 ## Rebalance (optional)
 
 Some things a Combat Only character needs can normally only be made with non-combat skills. The Rebalance switch
-adds a combat source for some of them. It is off by default. To turn it on, create an empty file named
-`rebalance.enabled` in the mod folder (`mods\CombatOnlyGameModes\`) and open the character again; to turn it off,
-delete the file. It applies to Combat Only and Hardcore Combat Only characters only; Standard characters never
-see it. The status window shows "on" or "off" under "Rebalance".
+adds a combat source for some of them. It is set for each character and is off by default. When you create a
+Combat Only or Hardcore Combat Only character, a "Rebalance" tick box appears under the "Game mode" row: tick it to
+start with Rebalance on. Later, the status window has a "Rebalance" button for the open character that turns it on
+or off; a change applies when the character is opened again. It applies to Combat Only and Hardcore Combat Only
+characters only; Standard characters never see it. The status window shows "on" or "off" under "Rebalance".
 
 Added drops. Each is a separate roll on the enemy, so the enemy's usual drops keep their chances:
 
@@ -81,10 +82,12 @@ combat skill instead; price and slots are unchanged. That makes 24 purchases, 60
 | Fletching | Slayer |
 
 The other bank-slot purchases and every other Shop requirement stay as the game defines them, and Agility stays
-locked. Nothing of this is saved by the mod: turning the switch off keeps the bank slots already bought and the
-items already dropped, but no new ones come. The switch is applied only once a character is open, after the game
+locked. The mod saves only whether the switch is on (in `modes.json`); its changes to the game's drops and Shop
+are made again each time a character is opened and are not saved. Turning the switch off keeps the bank slots
+already bought and the items already dropped, but no new ones come. The switch is applied only once a character is open, after the game
 has worked out the progress made while the game was closed: that offline progress always uses the game's normal
-drops, every time a character is opened. The Rebalance switch has not been tested in the game yet.
+drops, every time a character is opened. The added drops and the bank-slot change were tried in the game in a test
+setup; choosing Rebalance per character is new and has not been tested in the game yet.
 
 ## How the mode is stored
 
@@ -96,12 +99,12 @@ without a creation date, and anything it cannot read count as Standard. A `modes
 renamed to `modes.json.corrupt-<time>` and every character counts as Standard until it is restored. Two copies
 of the game can share the file; they must not open the same character.
 
-`modes.json` is the only record of which characters are Combat Only or Hardcore: deleting it, or the mod folder,
-makes every character Standard.
+`modes.json` is the only record of which characters are Combat Only or Hardcore, and of which have Rebalance on:
+deleting it, or the mod folder, makes every character Standard.
 
 The **Combat Only Game Modes** window (loader's Mods menu, F1) shows the open character's mode, save id,
-character key and what each feature reported. Everything is also written to `MelvorModLoader.log` in the game
-folder.
+character key and what each feature reported, and for a Combat Only or Hardcore character the Rebalance button.
+Everything is also written to `MelvorModLoader.log` in the game folder.
 
 ## Install
 

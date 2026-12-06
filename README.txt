@@ -32,10 +32,11 @@ Press F1 for the loader's Mods menu and open Combat Only Game Modes. It shows th
 what each part of the mod did.
 
 REBALANCE (OPTIONAL, OFF BY DEFAULT)
-An empty file named rebalance.enabled in the mod folder (<game folder>\mods\CombatOnlyGameModes\) switches on
-extra drops and bank slots for Combat Only and Hardcore Combat Only characters. Reopen the character after
-creating or deleting the file. The status window shows "on" or "off" under "Rebalance". Standard characters
-never get it.
+Rebalance gives a Combat Only or Hardcore Combat Only character extra drops and bank slots. It is set for each
+character. When you create one, tick "Rebalance" under the "Game mode" row to start with it on. Later, the
+status window (F1) has a "Rebalance" button for the open character that turns it on or off; a change applies
+when the character is opened again. The status window shows "on" or "off" under "Rebalance". Standard
+characters never get it.
 Added drops (each is its own roll, so the enemy's usual drops keep their chances):
 - Red Dragonhide Leather: Red Dragon, 8.2%, 1-2
 - Dawnsteel Bar: Sand Nomad, Sand Nomad Trapper, Sand Nomad Warrior, Sand Nomad Mage, 6%, 1-3
@@ -51,7 +52,8 @@ requirements stay as they are, and Agility stays locked.
 Turning it off keeps bank slots already bought and items already dropped; only new ones stop.
 Offline progress (the time the game was closed, worked out when you open the character) always uses the game's
 normal drops, every time; the extra drops only come while you play.
-The Rebalance switch has not been tested in the game yet.
+The added drops and the bank-slot change were tried in the game in a test setup; choosing Rebalance per
+character is new and has not been tested in the game yet.
 
 =============================== WARNINGS ===============================
 - Hardcore Combat Only PERMANENTLY deletes the character's save, its backups and its cloud copies when the
@@ -59,8 +61,8 @@ The Rebalance switch has not been tested in the game yet.
 - A copied or restored Hardcore save is the same character and shares its fate: if the character is dead, the
   copy is deleted too.
 - Back up any saves you care about before playing with this mod.
-- modes.json in the mod folder is the only record of each character's mode. Deleting it, or the mod folder,
-  makes every character Standard.
+- modes.json in the mod folder is the only record of each character's mode and Rebalance switch. Deleting it,
+  or the mod folder, makes every character Standard.
 ========================================================================
 
 DRY RUN
