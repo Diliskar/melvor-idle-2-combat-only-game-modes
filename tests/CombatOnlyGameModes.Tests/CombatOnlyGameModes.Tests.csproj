@@ -12,6 +12,7 @@
     <!-- Only the parts of the mod that need neither Godot, the game nor the loader. -->
     <Compile Include="..\..\src\Core\GameMode.cs" Link="Core\GameMode.cs" />
     <Compile Include="..\..\src\Core\ModeStore.cs" Link="Core\ModeStore.cs" />
+    <Compile Include="..\..\src\Core\RebalanceTable.cs" Link="Core\RebalanceTable.cs" />
   </ItemGroup>
 
   <ItemGroup>
