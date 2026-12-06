@@ -43,6 +43,8 @@ and the log show.
   backups) through the game's own save system, and the player is sent to the main menu with a notice. On every
   main menu the mod checks again, so a dead character that comes back through a copy or a cloud restore is
   deleted again. Every delete checks on its own that the save belongs to a Hardcore character that died.
+- **Character list** (main menu): a modded character shows " - CO" or " - HCCO" after the game's mode text
+  ("Standard mode - CO"). Standard characters and characters the mod has not seen yet show the game's text.
 
 ## Rebalance (optional)
 

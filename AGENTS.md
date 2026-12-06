@@ -32,6 +32,7 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Core/ConditionGroupSurgery.cs` | Replaces one condition inside a `ConditionGroup`, keeping a listening group consistent. Used by RequirementRelaxer and Rebalance |
 | `src/Core/RebalanceTable.cs` | The Rebalance drops and bank-slot moves as data, with `Validate()`. Pure; unit-tested |
 | `src/Ui/ModePicker.cs` | The "Game mode" row and the "Rebalance" tick box on the new-character screen |
+| `src/Ui/SaveListLabels.cs` | Adds " - CO" / " - HCCO" after the game's mode text in the main menu's character and backup lists |
 | `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1), with the Rebalance button for the open character |
 | `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, pages unlocked |
 | `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
@@ -122,6 +123,9 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
 - Still locked on purpose: Stonehopper Cave (Gas Mask is craft-only) and quest-step-only content.
 - Offline deaths count for Hardcore.
 - The mode picker is a row above the Begin button, shown after the game's own mode panel is selected.
+- In the character list the mode is appended to the game's own mode text, which stays translated:
+  `Tr(game's text) + " - CO"` for Combat Only, `+ " - HCCO"` for Hardcore Combat Only. Standard and unknown
+  characters keep exactly the game's text. Rebalance is not shown there.
 - Names: display name "Combat Only Game Modes"; status-window labels "Requirements", "Rebalance", "Skill lock",
   "Starting items", "Permadeath".
 - The owner's answer to the shop balance is the **Rebalance** switch, set **per character**: a "Rebalance" tick

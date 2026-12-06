@@ -24,4 +24,12 @@ public static class GameModeExtensions
         GameMode.HardcoreCombatOnly => "Hardcore Combat Only",
         _ => "Standard",
     };
+
+    /// <summary>The tag shown after the game's mode text in the character list; empty for Standard (nothing is added).</summary>
+    public static string ShortLabel(this GameMode m) => m switch
+    {
+        GameMode.CombatOnly => "CO",
+        GameMode.HardcoreCombatOnly => "HCCO",
+        _ => "",
+    };
 }

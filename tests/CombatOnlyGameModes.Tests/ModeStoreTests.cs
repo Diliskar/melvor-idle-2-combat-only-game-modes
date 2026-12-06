@@ -922,4 +922,12 @@ public sealed class ModeStoreTests : IDisposable
         Assert.True(GameMode.HardcoreCombatOnly.IsHardcore());
         Assert.Equal("Hardcore Combat Only", GameMode.HardcoreCombatOnly.DisplayName());
     }
+
+    [Fact]
+    public void GameModeExtensions_ShortLabel()
+    {
+        Assert.Equal("", GameMode.Standard.ShortLabel());
+        Assert.Equal("CO", GameMode.CombatOnly.ShortLabel());
+        Assert.Equal("HCCO", GameMode.HardcoreCombatOnly.ShortLabel());
+    }
 }

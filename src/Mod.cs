@@ -34,6 +34,7 @@ public sealed class Mod : IMod
         var watcher = new SessionWatcher(services, features);
         watcher.Attach();
         new ModePicker(services).Attach();
+        new SaveListLabels(services).Attach();
         new StatusWindow(services, watcher).Attach();
     }
 }

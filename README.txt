@@ -26,6 +26,8 @@ Extract the zip into the game folder, so that this file exists:
 PICKING A MODE
 On the new-character screen, first select the game's own mode panel. A "Game mode" row then appears above the
 Begin button: choose Standard, Combat Only or Hardcore Combat Only, then begin.
+In the main menu's character list a modded character shows " - CO" or " - HCCO" after the game's mode text.
+A character the mod has not seen yet, and every Standard character, shows the game's text unchanged.
 
 STATUS WINDOW
 Press F1 for the loader's Mods menu and open Combat Only Game Modes. It shows the open character's mode and
