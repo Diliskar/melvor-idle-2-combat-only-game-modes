@@ -221,6 +221,13 @@ public sealed class SessionWatcher
         else if (known)
         {
             _services.Store.RememberSave(key, saveId);
+            // the player may have renamed the character; the stored name is only a label for people reading the file
+            try
+            {
+                if (!_services.Store.SetName(key, name))
+                    _services.Log($"Could not record the name '{name}' for character {key} in the store (only a label).");
+            }
+            catch (Exception e) { _services.Log($"Recording the name '{name}' for character {key} failed: {e.Message}"); }
             Begin(opening, _services.Store.GetMode(key));
         }
         else

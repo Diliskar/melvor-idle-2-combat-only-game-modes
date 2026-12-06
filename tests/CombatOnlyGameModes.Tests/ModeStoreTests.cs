@@ -799,6 +799,114 @@ public sealed class ModeStoreTests : IDisposable
         Assert.False(reopened.GetRebalance(Bob));
     }
 
+    // ---- renaming a character (the name is only a label) ----
+
+    /// <summary>The "name" written in the file for a character.</summary>
+    string StoredName(long key)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(FilePath));
+        return doc.RootElement.GetProperty("characters").EnumerateArray()
+            .Single(c => c.GetProperty("key").GetInt64() == key).GetProperty("name").GetString()!;
+    }
+
+    [Fact]
+    public void SetName_ExistingCharacter_RenamesAndKeepsEverythingElse()
+    {
+        Guid save = Guid.NewGuid();
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Insubordinate", save);
+        store.SetMode(Bob, GameMode.CombatOnly, "Bob", Guid.NewGuid());
+        Assert.True(store.SetRebalance(Alice, true));
+
+        Assert.True(store.SetName(Alice, "Alice - CO"));
+
+        Assert.Equal("Alice - CO", StoredName(Alice));
+        Assert.Equal("Bob", StoredName(Bob));
+        ModeStore reopened = NewStore();
+        Assert.Equal(GameMode.CombatOnly, reopened.GetMode(Alice));
+        Assert.True(reopened.GetRebalance(Alice));
+        Assert.Equal(new[] { save }, reopened.GetSaveIds(Alice).ToArray());
+        Assert.False(reopened.IsDead(Alice));
+        Assert.DoesNotContain("Insubordinate", File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void SetName_SameName_ReturnsTrue_AndWritesNothing()
+    {
+        // hand-written in a layout the store never writes: any rewrite would change the text
+        string json = $"{{\"characters\":[{{\"key\":{Alice},\"name\":\"Alice\",\"mode\":\"CombatOnly\"}}]}}";
+        File.WriteAllText(FilePath, json);
+        ModeStore store = NewStore();
+
+        Assert.True(store.SetName(Alice, "Alice"));
+
+        Assert.Equal(json, File.ReadAllText(FilePath));
+        Assert.False(File.Exists(FilePath + ".lock"));   // the usual case takes no lock file either
+    }
+
+    [Fact]
+    public void SetName_KeyZeroAndUnknown_ReturnFalse_CreateNothing()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Bob, GameMode.CombatOnly, "Bob", Guid.NewGuid());
+        string before = File.ReadAllText(FilePath);
+
+        Assert.False(store.SetName(0, "Nobody"));
+        Assert.False(store.SetName(Alice, "Alice"));
+
+        Assert.False(store.IsKnown(0));
+        Assert.False(store.IsKnown(Alice));
+        Assert.False(NewStore().IsKnown(Alice));
+        Assert.Equal(before, File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void SetName_DeadHardcoreCharacter_RenamedAndStaysDead()
+    {
+        Guid save = Guid.NewGuid();
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.HardcoreCombatOnly, "Alice", save);
+        Assert.True(store.MarkDead(Alice, "Killed by a chicken"));
+        string died = DiedUtc();
+
+        Assert.True(store.SetName(Alice, "Alice - HCO"));
+
+        ModeStore reopened = NewStore();
+        Assert.Equal("Alice - HCO", StoredName(Alice));
+        Assert.True(reopened.IsDead(Alice));
+        Assert.Equal(new[] { Alice }, reopened.DeadCharacters);
+        Assert.Equal(new[] { save }, reopened.GetSaveIds(Alice).ToArray());
+        Assert.True(reopened.TryGetCharacterBySave(save, out long key));
+        Assert.Equal(Alice, key);
+        Assert.Contains("\"deathReason\": \"Killed by a chicken\"", File.ReadAllText(FilePath));
+        Assert.Equal(died, DiedUtc());
+    }
+
+    [Fact]
+    public void SetName_WhenWriteFails_ReturnsFalse_AndFileKeepsOldName()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid());
+
+        using (Hold(FileShare.Read))   // readable, but cannot be replaced
+            Assert.False(store.SetName(Alice, "Renamed"));
+
+        Assert.Equal("Alice", StoredName(Alice));
+        Assert.DoesNotContain("Renamed", File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void SetName_Null_StoredAsEmpty()
+    {
+        ModeStore store = NewStore();
+        store.SetMode(Alice, GameMode.CombatOnly, "Alice", Guid.NewGuid());
+
+        Assert.True(store.SetName(Alice, null!));
+
+        Assert.Equal("", StoredName(Alice));
+        Assert.Equal(GameMode.CombatOnly, NewStore().GetMode(Alice));
+    }
+
     [Fact]
     public void GameModeExtensions_Flags()
     {

@@ -231,6 +231,30 @@ public sealed class ModeStore
     }
 
     /// <summary>
+    /// Updates a known character's name (the player may rename a character in the game). The name is only a label for
+    /// people reading the file: nothing is decided by it, and nothing else in the entry changes. True when the name is
+    /// on disk for that character now (also when it already was); false for unknown characters and key 0 (no entry
+    /// is created), or (logged, nothing changed in memory either) when it could not be written.
+    /// </summary>
+    public bool SetName(long characterKey, string characterName)
+    {
+        if (characterKey == 0) return false;
+        string name = characterName ?? "";
+        lock (_gate)
+        {
+            if (!Reload() || !_characters.TryGetValue(characterKey, out Entry? known)) return false;
+            if (known.Name == name) return true;
+            return Change($"rename character {characterKey} to '{name}'", () =>
+            {
+                if (!_characters.TryGetValue(characterKey, out Entry? e)) return false;
+                if (e.Name == name) return null;
+                e.Name = name;
+                return true;
+            });
+        }
+    }
+
+    /// <summary>
     /// True only for a HardcoreCombatOnly character that was marked dead. False when the file cannot be read right
     /// now (fails closed: nothing is deleted on the strength of an old read).
     /// </summary>
