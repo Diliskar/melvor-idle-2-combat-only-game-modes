@@ -84,12 +84,12 @@ combat skill instead; price and slots are unchanged. That makes 24 purchases, 60
 The other bank-slot purchases and every other Shop requirement stay as the game defines them, and Agility stays
 locked. The mod saves only whether the switch is on (in `modes.json`); its changes to the game's drops and Shop
 are made again each time a character is opened and are not saved. Turning the switch off keeps the bank slots
-already bought and the items already dropped, but no new ones come. The switch is applied only once a character
-is open, after the game has worked out the progress made while the game was closed: that progress uses the game's
-normal drops, every time a character is opened. From then on the extra drops apply, including in the catch-up the
-game runs while a character stays open (after the PC slept, for example). Tested in the game: the switch, the
-bank-slot change, the added drops and the catch-up with a character open. The drop rates themselves are first
-values and may change.
+already bought and the items already dropped, but no new ones come. The extra drops are put in place while a
+character loads, before the game works out the progress made while the game was closed, so they count for that
+progress too, and for the catch-up the game runs while a character stays open (after the PC slept, for example).
+The bank-slot change is applied once the character is open. Tested in the game: the switch, the bank-slot change,
+the added drops, the progress for the time the game was closed (with the switch on and off) and the catch-up with
+a character open. The drop rates themselves are first values and may change.
 
 ## How the mode is stored
 

@@ -53,11 +53,10 @@ skill instead, same price: Woodcutting -> Attack, Firemaking -> Strength, Fishin
 Hitpoints, Mining -> Ranged, Smithing -> Magic, Crafting -> Prayer, Fletching -> Slayer. All other Shop
 requirements stay as they are, and Agility stays locked.
 Turning it off keeps bank slots already bought and items already dropped; only new ones stop.
-The extra drops come while the character is open, including the catch-up the game runs when the character
-stayed open (after the PC slept, for example). The progress for the time the game was closed, worked out when
-you open the character, uses the game's normal drops: the mod is not active yet at that moment.
-Tested in the game: the switch, the bank-slot change and that added drops work. The drop rates themselves are
-first values and may change.
+The extra drops also come for the time the game was closed (the offline progress worked out when you open the
+character) and for the catch-up the game runs when the character stayed open (after the PC slept, for example).
+Tested in the game: the switch, the bank-slot change, the added drops and the drops for the time the game was
+closed. The drop rates themselves are first values and may change.
 
 =============================== WARNINGS ===============================
 - Hardcore Combat Only PERMANENTLY deletes the character's save, its backups and its cloud copies when the
