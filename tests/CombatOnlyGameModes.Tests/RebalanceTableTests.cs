@@ -41,17 +41,17 @@ public sealed class RebalanceTableTests
     }
 
     [Fact]
-    public void Real_Has16DropsAnd24BankMoves_AndValidatesClean()
+    public void Real_Has20DropsAnd24BankMoves_AndValidatesClean()
     {
-        Assert.Equal(16, RebalanceTable.Real.Drops.Count);
+        Assert.Equal(20, RebalanceTable.Real.Drops.Count);
         Assert.Equal(24, RebalanceTable.Real.BankMoves.Count);
         Assert.Empty(RebalanceTable.Real.Validate());
     }
 
     [Fact]
-    public void Real_Has14DistinctEnemies()
+    public void Real_Has17DistinctEnemies()
     {
-        Assert.Equal(14, RebalanceTable.Real.Drops.Select(d => d.EnemyId).Distinct().Count());
+        Assert.Equal(17,RebalanceTable.Real.Drops.Select(d => d.EnemyId).Distinct().Count());
     }
 
     [Fact]
@@ -82,6 +82,22 @@ public sealed class RebalanceTableTests
     [Fact]
     public void Drop_DragonLanternLit_MatchesOwner() =>
         AssertDropRow("DragonLanternLit", 0.20, 25, 50, "GreenDragon", "BlueDragon", "RedDragon");
+
+    [Fact]
+    public void Drop_IronShield_MatchesOwner() =>
+        AssertDropRow("IronShield", 0.014, 1, 1, "GreenSlime");
+
+    [Fact]
+    public void Drop_IronPlatebody_MatchesOwner() =>
+        AssertDropRow("IronPlatebody", 0.003, 1, 1, "Hobgolbin");
+
+    [Fact]
+    public void Drop_IronPlatelegs_MatchesOwner() =>
+        AssertDropRow("IronPlatelegs", 0.005, 1, 1, "Hobgolbin");
+
+    [Fact]
+    public void Drop_IronGloves_MatchesOwner() =>
+        AssertDropRow("IronGloves", 0.008, 1, 1, "GolbinAmbusher");
 
     [Fact]
     public void AllChances_AboveZeroAndAtMostOne()

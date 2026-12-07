@@ -45,7 +45,7 @@ public sealed class RebalanceTable
         ("Fletching", "Slayer"),
     };
 
-    /// <summary>The owner's table: 16 drops on 14 enemies, 24 bank-slot moves.</summary>
+    /// <summary>The owner's table: 20 drops on 17 enemies, 24 bank-slot moves.</summary>
     public static RebalanceTable Real { get; } = new(
         new[]
         {
@@ -71,6 +71,11 @@ public sealed class RebalanceTable
             Drop("GreenDragon", "DragonLanternLit", 0.20, 25, 50),
             Drop("BlueDragon", "DragonLanternLit", 0.20, 25, 50),
             Drop("RedDragon", "DragonLanternLit", 0.20, 25, 50),
+
+            Drop("GreenSlime", "IronShield", 0.014, 1, 1),
+            Drop("Hobgolbin", "IronPlatebody", 0.003, 1, 1),
+            Drop("Hobgolbin", "IronPlatelegs", 0.005, 1, 1),
+            Drop("GolbinAmbusher", "IronGloves", 0.008, 1, 1),
         },
         s_bankSkillMap.SelectMany(m => new[] { 1, 2, 3 }.Select(tier => Move(m.Skill, tier, m.CombatSkill))));
 

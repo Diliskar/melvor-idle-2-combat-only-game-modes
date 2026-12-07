@@ -76,6 +76,10 @@ Added drops. Each is a separate roll on the enemy, so the enemy's usual drops ke
 | Steel Gloves | Murkwood Trapper | 5.53% | 1 |
 | Caribou Leather | Nightwing | 17% | 2-3 |
 | Dragon Lantern (Lit) | Green Dragon, Blue Dragon, Red Dragon | 20% | 25-50 |
+| Iron Shield | Green Slime | 1.4% | 1 |
+| Iron Platebody | Hobgolbin | 0.3% | 1 |
+| Iron Platelegs | Hobgolbin | 0.5% | 1 |
+| Iron Gloves | Golbin Ambusher | 0.8% | 1 |
 
 Bank slots. The three bank-slot purchases of eight non-combat skills (level 20, 50 and 85) need the same level in a
 combat skill instead; price and slots are unchanged. That makes 24 purchases, 600 slots:
