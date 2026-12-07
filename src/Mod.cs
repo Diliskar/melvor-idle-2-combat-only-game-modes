@@ -21,11 +21,15 @@ public sealed class Mod : IMod
         ctx.Log($"Combat Only Game Modes {Version}");
         var services = new ModServices(ctx, new ModeStore(Path.Combine(ctx.Directory, "modes.json"), ctx.Log));
 
+        // the drops of Rebalance also go in before the offline progress at load (Rebalance.Early.cs)
+        var rebalance = new Rebalance();
+        rebalance.AttachEarly(services);
+
         // started in this order, stopped in the reverse order
         IFeature[] features =
         [
             new RequirementRelaxer(),
-            new Rebalance(),
+            rebalance,
             new SkillLock(),
             new StartingItems(),
             new Permadeath(),

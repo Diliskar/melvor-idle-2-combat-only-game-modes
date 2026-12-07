@@ -15,6 +15,9 @@ namespace CombatOnlyGameModes.Features;
 /// enemy, item, purchase, skill or game member skips that one entry or sub-step and is reported; nothing throws out
 /// of Start. Each character gets freshly parsed data, so nothing needs undoing in Stop; applying twice to the same
 /// data objects changes nothing.
+///
+/// The drops alone are also added earlier, when the game screen enters the tree, so the offline progress worked out
+/// at load has them (Rebalance.Early.cs); Start then finds them in place.
 /// </summary>
 public sealed partial class Rebalance : IFeature
 {

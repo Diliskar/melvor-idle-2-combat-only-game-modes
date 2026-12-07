@@ -28,6 +28,7 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Core/ModeStore.cs` | `modes.json`: character → mode, save ids, death mark, Rebalance switch. Pure; unit-tested |
 | `src/Core/SessionWatcher.cs` | Detects a character opening/closing (`Main.StateChanged`), resolves its mode, runs the features |
 | `src/Core/GameSession.cs`, `IFeature.cs`, `ModServices.cs` | The contract every feature is written against |
+| `src/Core/CharacterKeyReader.cs` | Reads a character's key (`MelvorBase:CharacterCreationDate`); used by SessionWatcher and the early Rebalance step |
 | `src/Core/Reflect.cs` | Reflection helpers that fail with a clear "game was updated?" error |
 | `src/Core/ConditionGroupSurgery.cs` | Replaces one condition inside a `ConditionGroup`, keeping a listening group consistent. Used by RequirementRelaxer and Rebalance |
 | `src/Core/RebalanceTable.cs` | The Rebalance drops and bank-slot moves as data, with `Validate()`. Pure; unit-tested |
@@ -36,7 +37,7 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1), with the Rebalance button for the open character |
 | `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, pages unlocked |
 | `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
-| `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy drops and re-points the bank-slot requirements of `RebalanceTable` |
+| `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy drops and re-points the bank-slot requirements of `RebalanceTable`; the drops already when the game screen enters the tree, before the offline progress at load (`Rebalance.Early.cs`) |
 | `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
 | `src/Features/Permadeath*.cs` | Death detection, the guarded delete, the main-menu sweep, the death notice |
 | `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs`, `ModeStore.cs` and `RebalanceTable.cs` (linked source files) |
@@ -64,6 +65,13 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   action starting) can fire there: such handlers may only set flags. Real work happens in a `session.Frame`
   handler, which is never raised during offline progress.
 - Features start on the first frame after a character opens, not at detection time.
+- One deliberate, narrow exception: the drops of Rebalance (`Rebalance.Early.cs`). `Main.LoadNextState`
+  (decompiled `Main.cs:1060-1074`) adds the `GameView` to the tree (`:70`) and right after that starts the offline
+  progress at load (`OnEntry`, `:72`, `:280-284`, `:497-504`), before `StateChanged` tells the mod about the
+  character (`:1071`). So a `SceneTree.NodeAdded` handler adds them, for the `GameView` only, on the main thread,
+  inside that `AddChild`. It touches game data only (no scene access beyond reading the view's `Game`, no store
+  write, nothing on the permadeath path), catches everything, and on any doubt does nothing: the drops then come
+  on the first frame as for every other feature. The first-frame step finds them in place and never adds twice.
 
 ### Private game members
 - Reach them only through `Reflect` or a local helper, and put the decompiled `file:line` they rely on in a

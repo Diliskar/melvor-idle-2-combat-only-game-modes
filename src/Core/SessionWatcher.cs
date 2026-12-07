@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using GamesByMalcs.Melvor2;
-using GamesByMalcs.Melvor2.Components.Statistics;
 using GamesByMalcs.Melvor2.Core;
 using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.Combat;
@@ -27,7 +26,7 @@ namespace CombatOnlyGameModes.Core;
 public sealed class SessionWatcher
 {
     static readonly TimeSpan PendingMaxAge = TimeSpan.FromMinutes(5);
-    const string CharacterCreationDateId = "MelvorBase:CharacterCreationDate";
+    const string CharacterCreationDateId = CharacterKeyReader.StatisticId;
     const string CombatEntityId = "MelvorBase:Combat";
 
     readonly ModServices _services;
@@ -369,15 +368,14 @@ public sealed class SessionWatcher
         }
     }
 
-    /// <summary>The CharacterCreationDate statistic (UTC ticks, stamped when the save is created and kept in it); 0 when missing.</summary>
+    /// <summary>The character key (<see cref="CharacterKeyReader"/>); 0 when missing or unusable, with the reason logged.</summary>
     long ReadCharacterKey(Game game)
     {
         try
         {
-            if (game.Data.TryGetObject<SimpleStatistic>(CharacterCreationDateId, out SimpleStatistic? stat))
+            if (CharacterKeyReader.TryRead(game, out long key, out double ticks))
             {
-                double ticks = stat.Value;
-                if (ticks >= 1 && ticks <= DateTime.MaxValue.Ticks) return (long)ticks;
+                if (key != 0) return key;
                 _services.Log($"{CharacterCreationDateId} holds {ticks}; the character counts as unknown.");
                 return 0;
             }
