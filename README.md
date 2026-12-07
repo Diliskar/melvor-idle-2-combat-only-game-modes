@@ -3,7 +3,7 @@
 An unofficial mod for **Melvor Idle 2** that adds two game modes, chosen when a character is created. It is a
 single C# DLL loaded by the [Melvor Mod Loader](https://github.com/falorfrozen-cmd/MelvorModLoader).
 
-Version 0.1.0, tested with game 0.11.8-alpha.1 and Melvor Mod Loader 0.3.1. Needs loader 0.2.0 or newer (the
+Version 0.1.1, tested with game 0.11.8-alpha.1 and Melvor Mod Loader 0.3.1. Needs loader 0.2.0 or newer (the
 status window uses `ModContext.AddWindow`). Windows only, like the loader. Not affiliated with Games by Malcs or
 Jagex.
 
