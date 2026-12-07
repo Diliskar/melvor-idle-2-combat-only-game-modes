@@ -16,6 +16,16 @@ Jagex.
 The mode is picked with a "Game mode" row on the new-character screen. The row appears above the Begin button
 once one of the game's own mode panels is selected. The mode is set at creation and cannot be changed later.
 
+## Warnings
+
+- **Hardcore Combat Only permanently deletes the character's save, its backups and its cloud copies when the
+  character dies.** Deaths during offline progress count. There is no way back.
+- A copied or restored Hardcore save is the same character and shares its fate: if the character is dead, the
+  copy is deleted too.
+- Back up any saves you care about before playing with this mod.
+- `modes.json` in the mod folder is the only record of each character's mode and Rebalance switch. Deleting it,
+  or the mod folder, makes every character Standard.
+
 ## Features
 
 Each feature runs only while a character of a mode it applies to is open. Its label is what the status window
@@ -33,7 +43,7 @@ and the log show.
   and **Shop requirements are deliberately left unchanged** (the optional Rebalance switch moves some bank-slot
   requirements, see below). The full list is written to `relaxed-requirements.txt` in the mod folder each time a
   character opens. Nothing is saved: every opened character gets freshly loaded game data.
-- **Rebalance** (Combat Only, Hardcore, off unless switched on): extra enemy drops and bank-slot purchases tied to
+- **Rebalance** (Combat Only, Hardcore; set per character, ticked by default at creation): extra enemy drops and bank-slot purchases tied to
   combat skills instead of non-combat ones. See [Rebalance](#rebalance-optional) below.
 - **Starting items** (Combat Only, Hardcore): a new character gets 30 Shrimp and 1 Stone Sword in its bank, once,
   in its first session. They are added as a gift, not as found items, so they do not count in the Completion Log.
@@ -111,8 +121,11 @@ Everything is also written to `MelvorModLoader.log` in the game folder.
 ## Install
 
 Extract the release zip into the game folder, so that `mods\CombatOnlyGameModes\CombatOnlyGameModes.dll` exists.
-The zip also holds `README.txt`, the player-facing description with the permadeath warnings. To uninstall,
-delete `mods\CombatOnlyGameModes`; characters made with the mod then open as Standard characters.
+The zip also holds this file. To uninstall, delete `mods\CombatOnlyGameModes`; characters made with the mod then
+open as Standard characters: every skill can be trained, requirements are the game's own again and there is no
+permadeath. What they already have (levels, items, unlocked pages) stays in their saves.
+
+For bug reports, please include `MelvorModLoader.log` from the game folder.
 
 ## Build
 
@@ -137,7 +150,7 @@ To use other paths, copy `Local.props.example` to `Local.props` (ignored by git)
 `-p:GameDir=...` / `-p:LoaderDir=...` to `dotnet build`. `deploy.ps1 [-GameDir <path>]` uses the `GameDir` from
 `Local.props` when there is one, copies only the DLL and never touches `modes.json` in the game's mods folder.
 `package.ps1` (PowerShell 7) fails if the build fails, if the DLL's product version differs from the `<Version>`
-in the csproj, or if the zip would hold anything but the DLL and `README.txt`. Both build and packaging write
+in the csproj, or if the zip would hold anything but the DLL and `README.md`. Both build and packaging write
 only inside this repository.
 
 ## Game updates

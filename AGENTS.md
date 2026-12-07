@@ -47,7 +47,7 @@ touching the Godot scene tree, and reading private members by reflection.
 ```powershell
 dotnet build CombatOnlyGameModes.csproj -c Release    # -> bin\Release\CombatOnlyGameModes.dll, 0 warnings expected
 dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
-.\package.ps1                                         # -> dist\CombatOnlyGameModes-<version>.zip (DLL + README.txt only)
+.\package.ps1                                         # -> dist\CombatOnlyGameModes-<version>.zip (DLL + README.md only)
 .\deploy.ps1                                          # copies only the DLL into <game>\mods\CombatOnlyGameModes\
 ```
 
@@ -91,7 +91,7 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   corrupt `modes.json`, or a closed session. When in doubt a character is Standard and alive.
 - Any change here needs an independent review of the whole delete path, and a dry-run test in the game first
   (an empty `permadeath.dryrun` file in the mod folder makes a death log what it would delete and delete nothing).
-- The dry run is a developer tool, not a feature of the mod: it is not mentioned in the READMEs and must not be
+- The dry run is a developer tool, not a feature of the mod: it is not mentioned in `README.md` and must not be
   offered to players as a safety net. Only the exact file name counts, and Explorer with hidden extensions
   creates `permadeath.dryrun.txt`, which is ignored without a hint. Before a destructive test, check that the
   status window says `DRY RUN` and not `armed`.
@@ -179,5 +179,7 @@ Nothing about the game's internals is documented; read the code and the data.
 - Small, descriptive commits. A `Co-Authored-By` trailer for AI assistance is fine; do not add session links.
 - Do not push, create remote repositories, upload to Nexus Mods or otherwise publish anything unless the owner
   asks for it in that session.
-- Version: `<Version>` in the csproj; the zip name, `README.txt` and the Nexus file must carry the same number.
-  Tested versions (game and loader) are stated in `README.txt` and must be updated when re-tested.
+- Version: `<Version>` in the csproj; the zip name, `README.md` and the Nexus file must carry the same number.
+  Tested versions (game and loader) are stated in `README.md` and must be updated when re-tested. `README.md` is
+  also the file players get in the zip (there is no separate `README.txt` any more), so it must stay readable
+  for players and keep its Warnings section.

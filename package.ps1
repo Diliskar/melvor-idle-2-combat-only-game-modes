@@ -6,7 +6,7 @@
     Builds CombatOnlyGameModes.csproj in Release, then writes dist\CombatOnlyGameModes-<Version>.zip (Version from
     the csproj) holding exactly two entries:
         mods/CombatOnlyGameModes/CombatOnlyGameModes.dll
-        mods/CombatOnlyGameModes/README.txt
+        mods/CombatOnlyGameModes/README.md
     Players extract it into the game folder. Fails if the build fails, if the DLL's product version is not the
     csproj version, or if the zip holds anything else. Writes only inside this repository.
 #>
@@ -17,7 +17,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $project = Join-Path $PSScriptRoot 'CombatOnlyGameModes.csproj'
 $dll = Join-Path $PSScriptRoot 'bin\Release\CombatOnlyGameModes.dll'
-$readme = Join-Path $PSScriptRoot 'README.txt'
+$readme = Join-Path $PSScriptRoot 'README.md'
 
 $version = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup.Version |
     Where-Object { $_ } | Select-Object -First 1
@@ -38,7 +38,7 @@ if ($productVersion -ne $version) {
 # entry name -> file on disk; nothing else goes into the zip
 $entries = [ordered]@{
     'mods/CombatOnlyGameModes/CombatOnlyGameModes.dll' = $dll
-    'mods/CombatOnlyGameModes/README.txt'              = $readme
+    'mods/CombatOnlyGameModes/README.md'               = $readme
 }
 
 $dist = Join-Path $PSScriptRoot 'dist'
