@@ -97,6 +97,9 @@ Each added item has the chance shown, and one kill gives at most one of that ene
 | Adept Wizard Boots | Harvest Farm (dungeon reward) | 7.5% | 1 |
 | Adept Wizard Bottoms | Harvest Farm (dungeon reward) | 5% | 1 |
 | Adept Wizard Robe | Harvest Farm (dungeon reward) | 3.5% | 1 |
+| Chainmail Cowl | Venom Pit (dungeon reward) | 10% | 1 |
+| Chainmail Shield | Venom Pit (dungeon reward) | 7.5% | 1 |
+| Chainmail Chaps | Venom Pit (dungeon reward) | 5% | 1 |
 
 Bank slots. The three bank-slot purchases of eight non-combat skills (level 20, 50 and 85) need the same level in a
 combat skill instead; price and slots are unchanged. That makes 24 purchases, 600 slots:

@@ -49,21 +49,22 @@ public sealed class RebalanceTableTests
     }
 
     [Fact]
-    public void Real_Has35DropsAnd24BankMoves_AndValidatesClean()
+    public void Real_Has38DropsAnd24BankMoves_AndValidatesClean()
     {
-        Assert.Equal(35, RebalanceTable.Real.Drops.Count);
+        Assert.Equal(38, RebalanceTable.Real.Drops.Count);
         Assert.Equal(24, RebalanceTable.Real.BankMoves.Count);
         Assert.Empty(RebalanceTable.Real.Validate());
     }
 
     [Fact]
-    public void Real_Has25DistinctEnemies_AndOneDungeon()
+    public void Real_Has25DistinctEnemies_AndTwoDungeons()
     {
         IReadOnlyList<RebalanceDrop> drops = RebalanceTable.Real.Drops;
         Assert.Equal(31, drops.Count(d => d.Source == RebalanceSource.Enemy));
         Assert.Equal(25, drops.Where(d => d.Source == RebalanceSource.Enemy).Select(d => d.SourceId).Distinct().Count());
-        Assert.Equal(P + "HarvestFarm",
-            Assert.Single(drops.Where(d => d.Source == RebalanceSource.Dungeon).Select(d => d.SourceId).Distinct()));
+        Assert.Equal(new[] { P + "HarvestFarm", P + "VenomPit" },
+            drops.Where(d => d.Source == RebalanceSource.Dungeon).Select(d => d.SourceId).Distinct()
+                .OrderBy(id => id, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -311,21 +312,22 @@ public sealed class RebalanceTableTests
     }
 
     [Fact]
-    public void Real_Has26Pools_OnePerSource_InOrderOfFirstAppearance_LastTheHarvestFarmDungeon()
+    public void Real_Has27Pools_OnePerSource_InOrderOfFirstAppearance_LastTheTwoDungeons()
     {
         IReadOnlyList<RebalancePool> pools = RebalanceTable.Real.Pools;
-        Assert.Equal(26, pools.Count);
+        Assert.Equal(27, pools.Count);
         Assert.Equal(RebalanceTable.Real.Drops.Select(d => (d.Source, d.SourceId)).Distinct(),
             pools.Select(p => (p.Source, p.SourceId)));
         Assert.Equal((RebalanceSource.Enemy, P + "RedDragon"), (pools[0].Source, pools[0].SourceId));
-        Assert.Equal((RebalanceSource.Dungeon, P + "HarvestFarm"), (pools[^1].Source, pools[^1].SourceId));
+        Assert.Equal((RebalanceSource.Dungeon, P + "HarvestFarm"), (pools[^2].Source, pools[^2].SourceId));
+        Assert.Equal((RebalanceSource.Dungeon, P + "VenomPit"), (pools[^1].Source, pools[^1].SourceId));
     }
 
     [Fact]
     public void Real_Pools_HoldEveryDropOnce_InItsSourcesPool()
     {
         IReadOnlyList<RebalancePool> pools = RebalanceTable.Real.Pools;
-        Assert.Equal(35, pools.Sum(p => p.Entries.Count));
+        Assert.Equal(38, pools.Sum(p => p.Entries.Count));
         Assert.All(RebalanceTable.Real.Drops, d =>
         {
             RebalancePool pool = Assert.Single(pools, p => p.Entries.Any(e => ReferenceEquals(e.Drop, d)));
@@ -453,10 +455,9 @@ public sealed class RebalanceTableTests
         AssertDungeonDropRow(item, chance, 1, 1, "HarvestFarm");
 
     [Fact]
-    public void Pool_HarvestFarm_IsTheLastPool_FourPiecesWeightedByTheOwnersChances()
+    public void Pool_HarvestFarm_FourPiecesWeightedByTheOwnersChances()
     {
         RebalancePool pool = RealPool("HarvestFarm", RebalanceSource.Dungeon);
-        Assert.Same(RebalanceTable.Real.Pools[^1], pool);
         Assert.Equal(
             new[] { "AdeptWizardHat", "AdeptWizardBoots", "AdeptWizardBottoms", "AdeptWizardRobes" }.Select(i => P + i),
             pool.Entries.Select(e => e.Drop.ItemId));
@@ -468,6 +469,31 @@ public sealed class RebalanceTableTests
             Assert.Equal(1, e.Drop.MaxQuantity);
         });
         Assert.Equal(0.285, pool.Chance, 12);
+    }
+
+    [Theory]
+    [InlineData("ChainmailCowl", 0.10)]
+    [InlineData("ChainmailShield", 0.075)]
+    [InlineData("ChainmailChaps", 0.05)]
+    public void DungeonDrop_VenomPit_MatchesOwner(string item, double chance) =>
+        AssertDungeonDropRow(item, chance, 1, 1, "VenomPit");
+
+    [Fact]
+    public void Pool_VenomPit_IsTheLastPool_ThreePiecesWeightedByTheOwnersChances()
+    {
+        RebalancePool pool = RealPool("VenomPit", RebalanceSource.Dungeon);
+        Assert.Same(RebalanceTable.Real.Pools[^1], pool);
+        Assert.Equal(
+            new[] { "ChainmailCowl", "ChainmailShield", "ChainmailChaps" }.Select(i => P + i),
+            pool.Entries.Select(e => e.Drop.ItemId));
+        Assert.Equal(new[] { 100000, 75000, 50000 }, pool.Entries.Select(e => e.Weight));
+        Assert.All(pool.Entries, e =>
+        {
+            Assert.Equal(RebalanceSource.Dungeon, e.Drop.Source);
+            Assert.Equal(1, e.Drop.MinQuantity);
+            Assert.Equal(1, e.Drop.MaxQuantity);
+        });
+        Assert.Equal(0.225, pool.Chance, 12);
     }
 
     [Fact]

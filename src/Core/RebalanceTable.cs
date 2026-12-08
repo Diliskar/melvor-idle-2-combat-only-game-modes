@@ -127,7 +127,7 @@ public sealed class RebalanceTable
     };
 
     /// <summary>
-    /// The owner's table: 35 drops (31 on 25 enemies, 4 on 1 dungeon; 26 pools), 24 bank-slot moves.
+    /// The owner's table: 38 drops (31 on 25 enemies, 7 on 2 dungeons; 27 pools), 24 bank-slot moves.
     /// </summary>
     public static RebalanceTable Real { get; } = new(
         new[]
@@ -178,6 +178,10 @@ public sealed class RebalanceTable
             DungeonDrop("HarvestFarm", "AdeptWizardBoots", 0.075, 1, 1),
             DungeonDrop("HarvestFarm", "AdeptWizardBottoms", 0.05, 1, 1),
             DungeonDrop("HarvestFarm", "AdeptWizardRobes", 0.035, 1, 1),
+
+            DungeonDrop("VenomPit", "ChainmailCowl", 0.10, 1, 1),
+            DungeonDrop("VenomPit", "ChainmailShield", 0.075, 1, 1),
+            DungeonDrop("VenomPit", "ChainmailChaps", 0.05, 1, 1),
         },
         s_bankSkillMap.SelectMany(m => new[] { 1, 2, 3 }.Select(tier => Move(m.Skill, tier, m.CombatSkill))));
 
