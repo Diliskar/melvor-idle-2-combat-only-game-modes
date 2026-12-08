@@ -35,7 +35,7 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Ui/ModePicker.cs` | The "Game mode" row and the "Rebalance" tick box on the new-character screen |
 | `src/Ui/SaveListLabels.cs` | Adds " - CO" / " - HCCO" after the game's mode text in the main menu's character and backup lists |
 | `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1), with the Rebalance button for the open character |
-| `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, pages unlocked |
+| `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, shop categories of non-combat skills hidden, pages unlocked |
 | `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
 | `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy and dungeon-reward drops and re-points the bank-slot requirements of `RebalanceTable`; the drops already when the game screen enters the tree, before the offline progress at load (`Rebalance.Early.cs`) |
 | `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
@@ -124,7 +124,12 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
 ## Design decisions already made (do not undo without the owner)
 
 - Shop purchase requirements are **not** relaxed (`RelaxShopRequirements = false` in `RequirementRelaxer.cs`).
-  The Shop page itself stays visible. The only shop change is the bank-slot part of the Rebalance switch below.
+  The Shop page itself stays visible. The only change to shop requirements is the bank-slot part of the Rebalance
+  switch below. Separately (owner's decision 2026-12-08), the shop categories that belong to a non-combat skill are
+  hidden for Combat Only and Hardcore Combat Only characters, independent of Rebalance: Skill lock gives each a
+  never-met display requirement. A category that already has display requirements of its own is left alone. In
+  0.11.8-alpha.1 these are 17 categories with 359 purchases, of which a combat-only character could buy 4 (Wine
+  and three Thieving distractions), none of use.
 - Relaxed condition types: `Level`, `AgilityTechniqueLevel`, `AstrologyEventStatistic` on a non-combat skill
   (threshold lowered in place), and `QuestComplete` on regular areas and enemies except quest MQ1 (waived).
   Untouched: combat-skill requirements, `QuestStepActive`, item-equipped gates, shop purchases, `DemoLocked`.
@@ -153,7 +158,7 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   - Bank slots: the three tiers of 8 non-combat skills move to the 8 combat skills, level and price unchanged:
     Woodcutting → Attack, Firemaking → Strength, Fishing → Defence, Cooking → Hitpoints, Mining → Ranged,
     Smithing → Magic, Crafting → Prayer, Fletching → Slayer. The other 27 skill-gated bank-slot purchases stay.
-  - `RelaxShopRequirements` stays `false`; the bank-slot moves are the only shop change. Agility stays locked,
+  - `RelaxShopRequirements` stays `false`; the bank-slot moves are the only change to shop requirements. Agility stays locked,
     including its shop.
   - Mithril Bar and Elk Leather are deliberately left out (no combat source yet; on the owner's to-improve list).
 

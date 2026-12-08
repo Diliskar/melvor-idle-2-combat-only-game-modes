@@ -12,8 +12,9 @@ namespace CombatOnlyGameModes.Features;
 
 /// <summary>
 /// Combat-only modes: every non-combat skill gives no XP and cannot run (its actions are stopped, Farming and
-/// Ranching do not tick), it is hidden in both sidebars and its page is swapped for the Combat page; the onboarding
-/// flag is set so Combat, Bank, Shop, Quests and Completion Log open without their skilling requirements.
+/// Ranching do not tick), it is hidden in both sidebars and in the Shop's categories, and its page is swapped for the
+/// Combat page; the onboarding flag is set so Combat, Bank, Shop, Quests and Completion Log open without their skilling
+/// requirements.
 /// Stop undoes nothing: every opened character gets a fresh Game and UI, and the XP and ticking switches are not saved.
 /// </summary>
 public sealed partial class SkillLock : IFeature

@@ -32,18 +32,19 @@ Each feature runs only while a character of a mode it applies to is open. Its la
 and the log show.
 
 - **Skill lock** (Combat Only, Hardcore): the non-combat skills give no XP, their actions are stopped as soon as
-  they start, passive skills (Farming, Ranching) do not tick, the skills are hidden in both sidebars, and an open
-  skill page is swapped for the Combat page. The game's onboarding flag is set, so the Combat, Bank, Shop, Quests
+  they start, passive skills (Farming, Ranching) do not tick, the skills are hidden in both sidebars, their
+  categories in the Shop are hidden, and an open skill page is swapped for the Combat page. The game's onboarding flag is set, so the Combat, Bank, Shop, Quests
   and Completion Log pages are unlocked from the start (this flag is saved with the character).
 - **Requirements** (Combat Only, Hardcore): every requirement that needs a non-combat skill is made to pass on the
   things combat uses: items and equipment slots, combat, slayer and dark areas, dungeons, enemies, prayers,
   spellbooks and spells, slayer masters and loadout slots. Level requirements on non-combat skills drop to 1,
   Astrology event counts drop to 0, and "complete quest" conditions on main quests after the first are swapped for
   an always-met condition. In 0.11.8-alpha.1 this relaxes 121 requirements. Combat-skill requirements are kept,
-  and **Shop requirements are deliberately left unchanged** (the optional Rebalance switch moves some bank-slot
+  and **Shop requirements are deliberately left unchanged** (hiding the non-combat Shop categories changes no
+  requirement; the optional Rebalance switch moves some bank-slot
   requirements, see below). The full list is written to `relaxed-requirements.txt` in the mod folder each time a
   character opens. Nothing is saved: every opened character gets freshly loaded game data.
-- **Rebalance** (Combat Only, Hardcore; set per character, ticked by default at creation): extra enemy drops and bank-slot purchases tied to
+- **Rebalance** (Combat Only, Hardcore; set per character, ticked by default at creation): extra enemy and dungeon-reward drops and bank-slot purchases tied to
   combat skills instead of non-combat ones. See [Rebalance](#rebalance-optional) below.
 - **Starting items** (Combat Only, Hardcore): a new character gets 30 Shrimp and 1 Stone Sword in its bank, once,
   in its first session. They are added as a gift, not as found items, so they do not count in the Completion Log.
@@ -123,7 +124,8 @@ character loads, before the game works out the progress made while the game was 
 progress too, and for the catch-up the game runs while a character stays open (after the PC slept, for example).
 The bank-slot change is applied once the character is open. Tested in the game: the switch, the bank-slot change,
 the added drops, the progress for the time the game was closed (with the switch on and off) and the catch-up with
-a character open. The drop rates themselves are first values and may change.
+a character open. Not tried: a dungeon completed during the progress for the time the game was closed. The drop
+rates themselves are first values and may change.
 
 ## How the mode is stored
 
@@ -181,7 +183,7 @@ only inside this repository.
 
 The mod relies on private parts of the game, read by reflection: the active save id, the layout of the
 new-character screen, the internals of requirement conditions and condition groups, the enemies' drop tables,
-the page and sidebars of the game view, the autosave driver, and the save sources' delete and main-menu methods.
+the Shop's categories, the page and sidebars of the game view, the autosave driver, and the save sources' delete and main-menu methods.
 Every use names the decompiled file and line it depends on. When a game update removes or changes one of them,
 the part of the mod that needs it switches itself off and says so in the status window and the log: for example
 new characters become Standard when the picker cannot be placed, a condition type stops being relaxed, or

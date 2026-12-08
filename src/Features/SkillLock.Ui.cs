@@ -47,6 +47,8 @@ public sealed partial class SkillLock
             session.Report(Name, "hidden: " + string.Join(", ", _sidebars.Select(s => Describe(HideSkills(s.Options), s.Name))));
         });
 
+        Try("hiding shop categories", () => session.Report(Name, HideShopCategories(session)));
+
         _pageBroken = !Try("leaving skill pages", () =>
         {
             if (!session.Game.Data.TryGetObject<EntityPage>(CombatPageId, out _combatPage))
