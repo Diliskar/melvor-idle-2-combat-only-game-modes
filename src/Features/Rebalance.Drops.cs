@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using CombatOnlyGameModes.Core;
@@ -13,10 +14,13 @@ using GamesByMalcs.Melvor2.Random;
 namespace CombatOnlyGameModes.Features;
 
 /// <summary>
-/// The added drops: each one is a separate drop table on the enemy with one item in it, so it is its own roll and the
-/// enemy's existing drop chances do not change. The loot roll and both drop views loop over every table
-/// (decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatLootComponent.cs:94,
-/// Components.CombatAreas\EnemyOptionsPanel.cs:418, Components.CombatLoot\CombatDropsContainer.cs:83).
+/// The added drops: all added drops of one enemy are one added drop table on it (a <see cref="RebalancePool"/>), rolled
+/// with the sum of their chances and then picking one item by weight, so each item keeps exactly its chance per kill,
+/// one kill gives at most one of them, and the enemy's own tables are never changed. The loot roll and both drop
+/// views loop over every table (decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatLootComponent.cs:94,
+/// Components.CombatAreas\EnemyOptionsPanel.cs:418, Components.CombatLoot\CombatDropsContainer.cs:83); a table rolls
+/// its chance, then one item by weight (decomp GamesByMalcs.Melvor2.Data.DropTables\ItemDropTableChance.cs:74-85,
+/// GamesByMalcs.Melvor2.Random\WeightedTable.cs:72-79).
 /// </summary>
 public sealed partial class Rebalance
 {
@@ -27,17 +31,19 @@ public sealed partial class Rebalance
     static bool s_dropsLookedUp;
 
     /// <summary>
-    /// The tables this feature added, and for which entry. Keyed weakly by the table object, so the game data of a
+    /// The tables this feature added, and for which pool (compared by reference). Keyed weakly by the table object, so the game data of a
     /// closed character is not kept alive; a second Start on the same data finds its own tables and adds nothing.
     /// </summary>
-    static readonly ConditionalWeakTable<ItemDropTableChance, RebalanceDrop> s_addedTables = new();
+    static readonly ConditionalWeakTable<ItemDropTableChance, RebalancePool> s_addedTables = new();
 
     /// <summary>What one pass of <see cref="AddDrops"/> did to a game's data.</summary>
     sealed class DropsOutcome
     {
         /// <summary>The status line when the whole step was disabled (nothing added); null otherwise.</summary>
         public string? Disabled { get; init; }
+        /// <summary>Counted in drops (items), not tables.</summary>
         public int Added { get; set; }
+        /// <summary>Counted in drops (items), not tables.</summary>
         public int AlreadyThere { get; set; }
         public List<(string Label, string Reason)> Skipped { get; } = new();
     }
@@ -47,9 +53,9 @@ public sealed partial class Rebalance
     /// this same game before the offline progress (<see cref="TakeEarlyAdded"/>) count as added here, not as
     /// already in place, and one line says whether the offline progress at load had them.
     /// </summary>
-    void ApplyDrops(GameSession session, IReadOnlyList<RebalanceDrop> drops)
+    void ApplyDrops(GameSession session, IReadOnlyList<RebalancePool> pools)
     {
-        DropsOutcome outcome = AddDrops(session.Game, drops, session.Log);
+        DropsOutcome outcome = AddDrops(session.Game, pools, session.Log);
         if (outcome.Disabled is not null)
         {
             session.Report(Name, outcome.Disabled);
@@ -64,11 +70,11 @@ public sealed partial class Rebalance
     }
 
     /// <summary>
-    /// Adds the drops to <paramref name="game"/>'s data, or finds them already there; never twice. Logs each skipped
-    /// drop to <paramref name="log"/> and reports nothing itself. A failing drop becomes a skip; the callers still
-    /// catch anything else.
+    /// Adds one table per pool to <paramref name="game"/>'s data, or finds it already there; never twice. Logs each
+    /// skipped drop to <paramref name="log"/> and reports nothing itself. A failing pool skips all its drops; the
+    /// callers still catch anything else.
     /// </summary>
-    DropsOutcome AddDrops(Game game, IReadOnlyList<RebalanceDrop> drops, Action<string> log)
+    DropsOutcome AddDrops(Game game, IReadOnlyList<RebalancePool> pools, Action<string> log)
     {
         if (!s_dropsLookedUp)
         {
@@ -87,19 +93,27 @@ public sealed partial class Rebalance
         }
 
         var outcome = new DropsOutcome();
-        int added = 0, alreadyThere = 0;
-        foreach (RebalanceDrop drop in drops)
+        foreach (RebalancePool pool in pools)
         {
-            string label = $"{drop.EnemyId} -> {drop.ItemId}";
-            string? reason;
-            try { reason = AddDrop(game, drop, shared, ref added, ref alreadyThere); }
-            catch (Exception e) { reason = $"failed: {e}"; }
-            if (reason is null) continue;
-            outcome.Skipped.Add((label, reason));
-            log($"{Name}: drop {label} skipped: {reason}");
+            var skipped = new List<(RebalanceDrop Drop, string Reason)>();
+            int added = 0, alreadyThere = 0;
+            try { AddPool(game, pool, shared, skipped, ref added, ref alreadyThere); }
+            catch (Exception e)
+            {
+                // The table is added last, so a throw means nothing of this pool was added (or counted).
+                added = alreadyThere = 0;
+                skipped.Clear();
+                foreach (RebalancePoolEntry entry in pool.Entries) skipped.Add((entry.Drop, $"failed: {e}"));
+            }
+            outcome.Added += added;
+            outcome.AlreadyThere += alreadyThere;
+            foreach ((RebalanceDrop drop, string reason) in skipped)
+            {
+                string label = $"{drop.EnemyId} -> {drop.ItemId}";
+                outcome.Skipped.Add((label, reason));
+                log($"{Name}: drop {label} skipped: {reason}");
+            }
         }
-        outcome.Added = added;
-        outcome.AlreadyThere = alreadyThere;
         return outcome;
     }
 
@@ -120,41 +134,75 @@ public sealed partial class Rebalance
         return shared;
     }
 
-    /// <summary>Null when the drop was added or is already there; otherwise why it was skipped (nothing changed).</summary>
-    static string? AddDrop(Game game, RebalanceDrop drop, HashSet<CombatDrops> shared, ref int added, ref int alreadyThere)
+    /// <summary>
+    /// Adds the pool's table, or finds it already there. Each drop that cannot be added goes to
+    /// <paramref name="skipped"/> with its reason; the others are counted in <paramref name="added"/> or
+    /// <paramref name="alreadyThere"/>. The game data is changed only by the last step, the add of the table.
+    /// </summary>
+    static void AddPool(Game game, RebalancePool pool, HashSet<CombatDrops> shared,
+        List<(RebalanceDrop Drop, string Reason)> skipped, ref int added, ref int alreadyThere)
     {
-        // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200
-        if (!game.Data.TryGetObject<Enemy>(drop.EnemyId, out Enemy? enemy)) return Missing("enemy");
-        if (!game.Data.TryGetObject<Item>(drop.ItemId, out Item? item)) return Missing("item");
+        string? reason = EnemyDrops(game, pool.EnemyId, shared, out CombatDrops? enemyDrops);
+        if (reason is not null)
+        {
+            foreach (RebalancePoolEntry entry in pool.Entries) skipped.Add((entry.Drop, reason));
+            return;
+        }
 
-        // decomp GamesByMalcs.Melvor2.Entities.Combat\Enemy.cs:171
-        CombatDrops? enemyDrops = enemy.Drops;
-        if (enemyDrops is null) return "the enemy has no drops object";
-        // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:71: one instance shared by every object
-        // without drops of its own. Adding to it would add the drop to all of them.
-        if (ReferenceEquals(enemyDrops, CombatDrops.Placeholder)) return "the enemy uses the shared placeholder drops";
-        if (shared.Contains(enemyDrops)) return "the enemy shares its drops object with another enemy";
+        // An item that is not in the game data is left out; the others keep their own weight, so their chance.
+        var resolved = new List<(RebalancePoolEntry Entry, Item Item)>();
+        foreach (RebalancePoolEntry entry in pool.Entries)
+        {
+            // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200
+            if (game.Data.TryGetObject<Item>(entry.Drop.ItemId, out Item? item)) resolved.Add((entry, item));
+            else skipped.Add((entry.Drop, Missing("item")));
+        }
+        if (resolved.Count == 0) return;
 
         // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:67 (_itemTables); :91 the public ItemTables
         // is _itemTables.AsReadOnly(), a live wrapper of the same list, so what is added here is rolled and shown.
-        List<ItemDropTableChance> tables = s_itemTables!.Read(enemyDrops);
+        List<ItemDropTableChance> tables = s_itemTables!.Read(enemyDrops!);
         foreach (ItemDropTableChance existing in tables)
         {
-            if (s_addedTables.TryGetValue(existing, out RebalanceDrop? mine) && mine == drop)
+            if (s_addedTables.TryGetValue(existing, out RebalancePool? mine) && ReferenceEquals(mine, pool))
             {
-                alreadyThere++;
-                return null;
+                alreadyThere += resolved.Count;
+                return;
             }
         }
 
-        // decomp GamesByMalcs.Melvor2.Data.DropTables\WeightedItemDrop.cs:88, GamesByMalcs.Melvor2.Random\
-        // WeightedTable.cs:23, GamesByMalcs.Melvor2.Data.DropTables\ItemDropTableChance.cs:102 (public constructors;
-        // the chance must be 0..1, :65, which RebalanceTable.Validate already checked).
-        var table = new ItemDropTableChance(drop.Chance,
-            new WeightedTable<WeightedItemDrop>([new WeightedItemDrop(1, item, drop.MinQuantity, drop.MaxQuantity)]));
+        // decomp GamesByMalcs.Melvor2.Data.DropTables\WeightedItemDrop.cs:88 (int weight), GamesByMalcs.Melvor2.Random\
+        // WeightedTable.cs:23 (rolls prng.Next(TotalWeight), :72-79), GamesByMalcs.Melvor2.Data.DropTables\
+        // ItemDropTableChance.cs:102 (public constructors; the chance must be 0..1, :65: RebalanceTable.Validate
+        // checked that each chance is in range and that an enemy's chances add up to at most 100%).
+        var items = new List<WeightedItemDrop>();
+        foreach ((RebalancePoolEntry entry, Item item) in resolved)
+            items.Add(new WeightedItemDrop(entry.Weight, item, entry.Drop.MinQuantity, entry.Drop.MaxQuantity));
+        double chance = RebalanceTable.PoolChance(resolved.Select(r => r.Entry));
+        var table = new ItemDropTableChance(chance, new WeightedTable<WeightedItemDrop>(items));
+        s_addedTables.AddOrUpdate(table, pool);
         tables.Add(table);
-        s_addedTables.AddOrUpdate(table, drop);
-        added++;
+        added += resolved.Count;
+    }
+
+    /// <summary>
+    /// Null when the enemy exists and has a drops object of its own (<paramref name="enemyDrops"/>); otherwise why
+    /// none of its drops can be added.
+    /// </summary>
+    static string? EnemyDrops(Game game, string enemyId, HashSet<CombatDrops> shared, out CombatDrops? enemyDrops)
+    {
+        enemyDrops = null;
+        // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200
+        if (!game.Data.TryGetObject<Enemy>(enemyId, out Enemy? enemy)) return Missing("enemy");
+
+        // decomp GamesByMalcs.Melvor2.Entities.Combat\Enemy.cs:171
+        CombatDrops? drops = enemy.Drops;
+        if (drops is null) return "the enemy has no drops object";
+        // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:71: one instance shared by every object
+        // without drops of its own. Adding to it would add the drop to all of them.
+        if (ReferenceEquals(drops, CombatDrops.Placeholder)) return "the enemy uses the shared placeholder drops";
+        if (shared.Contains(drops)) return "the enemy shares its drops object with another enemy";
+        enemyDrops = drops;
         return null;
     }
 

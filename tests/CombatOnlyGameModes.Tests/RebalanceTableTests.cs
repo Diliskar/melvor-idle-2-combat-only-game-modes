@@ -286,4 +286,138 @@ public sealed class RebalanceTableTests
         IReadOnlyList<string> problems = ValidateDrops(new RebalanceDrop("", "", double.NaN, 0, -1));
         Assert.Equal(5, problems.Count);
     }
+
+    static RebalancePool RealPool(string enemy) =>
+        Assert.Single(RebalanceTable.Real.Pools, p => p.EnemyId == P + enemy);
+
+    /// <summary>Asserts the pool's items and weights in table order, and its chance.</summary>
+    static void AssertPool(string enemy, double chance, params (string Item, int Weight)[] entries)
+    {
+        RebalancePool pool = RealPool(enemy);
+        Assert.Equal(entries.Select(e => (P + e.Item, e.Weight)), pool.Entries.Select(e => (e.Drop.ItemId, e.Weight)));
+        Assert.Equal(chance, pool.Chance, 12);
+    }
+
+    [Fact]
+    public void Real_Has25Pools_OnePerEnemy_InOrderOfFirstAppearance()
+    {
+        IReadOnlyList<RebalancePool> pools = RebalanceTable.Real.Pools;
+        Assert.Equal(25, pools.Count);
+        Assert.Equal(RebalanceTable.Real.Drops.Select(d => d.EnemyId).Distinct(), pools.Select(p => p.EnemyId));
+        Assert.Equal(P + "RedDragon", pools[0].EnemyId);
+    }
+
+    [Fact]
+    public void Real_Pools_HoldEveryDropOnce_InItsEnemysPool()
+    {
+        IReadOnlyList<RebalancePool> pools = RebalanceTable.Real.Pools;
+        Assert.Equal(31, pools.Sum(p => p.Entries.Count));
+        Assert.All(RebalanceTable.Real.Drops, d =>
+        {
+            RebalancePool pool = Assert.Single(pools, p => p.Entries.Any(e => ReferenceEquals(e.Drop, d)));
+            Assert.Equal(d.EnemyId, pool.EnemyId);
+            Assert.Single(pool.Entries, e => ReferenceEquals(e.Drop, d));
+        });
+    }
+
+    [Fact]
+    public void Real_Pools_AreTheSameInstancesOnEveryRead()
+    {
+        Assert.Same(RebalanceTable.Real.Pools, RebalanceTable.Real.Pools);
+        Assert.Same(RebalanceTable.Real.Pools[0], RebalanceTable.Real.Pools[0]);
+    }
+
+    [Fact]
+    public void Pool_MindGolbin() =>
+        AssertPool("MindGolbin", 0.011, ("AirWand", 8000), ("BasicWizardBottoms", 3000));
+
+    [Fact]
+    public void Pool_RedDragon() =>
+        AssertPool("RedDragon", 0.282, ("RedDragonhideLeather", 82000), ("DragonLanternLit", 200000));
+
+    [Fact]
+    public void Pool_BlueSlime() =>
+        AssertPool("BlueSlime", 0.0092, ("AdeptWizardRobes", 4000), ("EarthStaff", 5200));
+
+    [Fact]
+    public void Pool_MurkwoodTrapper() =>
+        AssertPool("MurkwoodTrapper", 0.1553, ("ReinforcedString", 100000), ("SteelGloves", 55300));
+
+    [Fact]
+    public void Pool_GreenSlime_HasOneEntry() =>
+        AssertPool("GreenSlime", 0.014, ("IronShield", 14000));
+
+    [Fact]
+    public void Real_Pools_EveryItemKeepsExactlyItsChance()
+    {
+        Assert.All(RebalanceTable.Real.Pools, pool =>
+        {
+            int total = pool.Entries.Sum(e => e.Weight);
+            Assert.All(pool.Entries, e =>
+            {
+                Assert.Equal(e.Drop.Chance, pool.Chance * e.Weight / total, 1e-12);
+                Assert.Equal(e.Drop.Chance, e.Weight / (double)RebalanceTable.WeightScale, 1e-12);
+            });
+        });
+    }
+
+    [Fact]
+    public void PoolChance_OfASubset_IsTheSumOfItsWeights()
+    {
+        RebalancePool pool = RealPool("RedDragon");
+        Assert.Equal(0.2, RebalanceTable.PoolChance(pool.Entries.Skip(1)), 12);
+        Assert.Equal(0.0, RebalanceTable.PoolChance(Array.Empty<RebalancePoolEntry>()));
+    }
+
+    [Fact]
+    public void Validate_ReportsAnEnemyWhoseDropsAddUpToMoreThan100Percent()
+    {
+        IReadOnlyList<string> problems = ValidateDrops(
+            GoodDrop() with { Chance = 0.6 }, GoodDrop(item: "MelvorBase:Y") with { Chance = 0.5 });
+        string problem = Assert.Single(problems);
+        Assert.Contains("MelvorBase:A", problem);
+        Assert.Contains("100%", problem);
+    }
+
+    [Fact]
+    public void Validate_AcceptsAnEnemyWhoseDropsAddUpToExactly100Percent()
+    {
+        Assert.Empty(ValidateDrops(GoodDrop(), GoodDrop(item: "MelvorBase:Y")));
+    }
+
+    [Fact]
+    public void Validate_ReportsAChanceWithMoreThanSixDecimals()
+    {
+        string problem = Assert.Single(ValidateDrops(GoodDrop() with { Chance = 0.0000001 }));
+        Assert.Contains("six decimals", problem);
+    }
+
+    [Theory]
+    [InlineData(0.000001)]
+    [InlineData(0.0553)]
+    [InlineData(0.082)]
+    public void Validate_AcceptsAChanceOfWholeMillionths(double chance)
+    {
+        Assert.Empty(ValidateDrops(GoodDrop() with { Chance = chance }));
+    }
+
+    [Fact]
+    public void Constructor_AndPools_DoNotThrowOnBadRows()
+    {
+        var table = new RebalanceTable(
+            new[]
+            {
+                new RebalanceDrop("MelvorBase:A", "MelvorBase:X", double.NaN, 1, 1),
+                new RebalanceDrop("MelvorBase:A", "MelvorBase:Y", 2, 1, 1),
+                new RebalanceDrop("MelvorBase:B", "MelvorBase:X", 0, 1, 1),
+                new RebalanceDrop("", "", 0.5, 1, 1),
+                new RebalanceDrop(null!, null!, 0.5, 1, 1),
+            },
+            Array.Empty<RebalanceBankMove>());
+
+        IReadOnlyList<RebalancePool> pools = table.Pools;
+        Assert.Equal(5, pools.Sum(p => p.Entries.Count));
+        Assert.All(pools.SelectMany(p => p.Entries).Take(3), e => Assert.Equal(0, e.Weight));
+        Assert.NotEmpty(table.Validate());
+    }
 }

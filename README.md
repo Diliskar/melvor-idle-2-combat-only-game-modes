@@ -65,7 +65,8 @@ ticked: untick it to play without. Later, the status window has a "Rebalance" bu
 turns it on or off; a change applies when the character is opened again. It applies to Combat Only and Hardcore Combat Only
 characters only; Standard characters never see it. The status window shows "on" or "off" under "Rebalance".
 
-Added drops. Each is a separate roll on the enemy, so the enemy's usual drops keep their chances:
+Added drops. An enemy's added drops are one extra roll next to its usual loot, so the usual drops keep their chances.
+Each added item has the chance shown, and one kill gives at most one of that enemy's added items:
 
 | Item | Dropped by | Chance | Quantity |
 |:--|:--|:--|:--|

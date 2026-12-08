@@ -85,7 +85,7 @@ public sealed partial class Rebalance
         // an invalid table is reported by the first-frame step
         if (table.Validate().Count > 0) return;
 
-        DropsOutcome outcome = AddDrops(game, table.Drops, services.Log);
+        DropsOutcome outcome = AddDrops(game, table.Pools, services.Log);
         string name = game.CharacterName;
         if (outcome.Disabled is not null)
         {

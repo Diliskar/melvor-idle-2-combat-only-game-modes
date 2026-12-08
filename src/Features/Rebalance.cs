@@ -73,7 +73,7 @@ public sealed partial class Rebalance : IFeature
         }
 
         // Separate, so one sub-step failing never stops the other.
-        Step(session, "drops", () => ApplyDrops(session, table.Drops));
+        Step(session, "drops", () => ApplyDrops(session, table.Pools));
         Step(session, "bank slots", () => ApplyBankMoves(session, table.BankMoves));
     }
 

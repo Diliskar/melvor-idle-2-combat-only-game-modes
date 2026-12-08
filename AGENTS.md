@@ -145,7 +145,9 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   On, Combat Only and Hardcore Combat Only characters get the drops and bank-slot moves of `RebalanceTable.cs`;
   the numbers there are the owner's and change only with the owner. Turning it off keeps slots already bought and
   items already dropped. (The earlier mod-folder file `rebalance.enabled` is gone; it was never released.)
-  - Every added drop is its own roll (a separate drop table on the enemy), so existing drop chances do not change.
+  - Each enemy gets one added drop table holding all of its added drops, weighted so each item keeps exactly its
+    chance per kill; one kill gives at most one added item. The game's own tables are never changed (owner's
+    decision 2026-12-08: not merged into the game's own table), so existing drop chances do not change.
   - Bank slots: the three tiers of 8 non-combat skills move to the 8 combat skills, level and price unchanged:
     Woodcutting → Attack, Firemaking → Strength, Fishing → Defence, Cooking → Hitpoints, Mining → Ranged,
     Smithing → Magic, Crafting → Prayer, Fletching → Slayer. The other 27 skill-gated bank-slot purchases stay.
