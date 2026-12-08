@@ -80,6 +80,17 @@ Added drops. Each is a separate roll on the enemy, so the enemy's usual drops ke
 | Iron Platebody | Hobgolbin | 0.3% | 1 |
 | Iron Platelegs | Hobgolbin | 0.5% | 1 |
 | Iron Gloves | Golbin Ambusher | 0.8% | 1 |
+| Air Wand | Mind Golbin | 0.8% | 1 |
+| Basic Wizard Bottoms | Mind Golbin | 0.3% | 1 |
+| Basic Wizard Robe | Jack O Lantern | 0.4% | 1 |
+| Adept Wizard Robe | Blue Slime | 0.4% | 1 |
+| Earth Staff | Blue Slime | 0.52% | 1 |
+| Mind Rune | Rainbow Slime | 7.2% | 1-80 |
+| Chaos Rune | Rainbow Slime | 4.5% | 1-80 |
+| Leather Body | Red Slime | 0.4% | 1 |
+| Leather Chaps | Golbin Scout | 0.3% | 1 |
+| Leather Cowl | Evil Plant | 0.3% | 1 |
+| Hard Leather Body | Black Slime | 0.4% | 1 |
 
 Bank slots. The three bank-slot purchases of eight non-combat skills (level 20, 50 and 85) need the same level in a
 combat skill instead; price and slots are unchanged. That makes 24 purchases, 600 slots:

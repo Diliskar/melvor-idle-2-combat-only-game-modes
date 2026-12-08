@@ -41,17 +41,17 @@ public sealed class RebalanceTableTests
     }
 
     [Fact]
-    public void Real_Has20DropsAnd24BankMoves_AndValidatesClean()
+    public void Real_Has31DropsAnd24BankMoves_AndValidatesClean()
     {
-        Assert.Equal(20, RebalanceTable.Real.Drops.Count);
+        Assert.Equal(31, RebalanceTable.Real.Drops.Count);
         Assert.Equal(24, RebalanceTable.Real.BankMoves.Count);
         Assert.Empty(RebalanceTable.Real.Validate());
     }
 
     [Fact]
-    public void Real_Has17DistinctEnemies()
+    public void Real_Has25DistinctEnemies()
     {
-        Assert.Equal(17,RebalanceTable.Real.Drops.Select(d => d.EnemyId).Distinct().Count());
+        Assert.Equal(25,RebalanceTable.Real.Drops.Select(d => d.EnemyId).Distinct().Count());
     }
 
     [Fact]
@@ -98,6 +98,50 @@ public sealed class RebalanceTableTests
     [Fact]
     public void Drop_IronGloves_MatchesOwner() =>
         AssertDropRow("IronGloves", 0.008, 1, 1, "GolbinAmbusher");
+
+    [Fact]
+    public void Drop_AirWand_MatchesOwner() =>
+        AssertDropRow("AirWand", 0.008, 1, 1, "MindGolbin");
+
+    [Fact]
+    public void Drop_BasicWizardBottoms_MatchesOwner() =>
+        AssertDropRow("BasicWizardBottoms", 0.003, 1, 1, "MindGolbin");
+
+    [Fact]
+    public void Drop_BasicWizardRobes_MatchesOwner() =>
+        AssertDropRow("BasicWizardRobes", 0.004, 1, 1, "JackOLantern");
+
+    [Fact]
+    public void Drop_AdeptWizardRobes_MatchesOwner() =>
+        AssertDropRow("AdeptWizardRobes", 0.004, 1, 1, "BlueSlime");
+
+    [Fact]
+    public void Drop_EarthStaff_MatchesOwner() =>
+        AssertDropRow("EarthStaff", 0.0052, 1, 1, "BlueSlime");
+
+    [Fact]
+    public void Drop_MindRune_MatchesOwner() =>
+        AssertDropRow("MindRune", 0.072, 1, 80, "RainbowSlime");
+
+    [Fact]
+    public void Drop_ChaosRune_MatchesOwner() =>
+        AssertDropRow("ChaosRune", 0.045, 1, 80, "RainbowSlime");
+
+    [Fact]
+    public void Drop_LeatherBody_MatchesOwner() =>
+        AssertDropRow("LeatherBody", 0.004, 1, 1, "RedSlime");
+
+    [Fact]
+    public void Drop_LeatherChaps_MatchesOwner() =>
+        AssertDropRow("LeatherChaps", 0.003, 1, 1, "GolbinScout");
+
+    [Fact]
+    public void Drop_LeatherCowl_MatchesOwner() =>
+        AssertDropRow("LeatherCowl", 0.003, 1, 1, "EvilPlant");
+
+    [Fact]
+    public void Drop_HardLeatherBody_MatchesOwner() =>
+        AssertDropRow("HardLeatherBody", 0.004, 1, 1, "BlackSlime");
 
     [Fact]
     public void AllChances_AboveZeroAndAtMostOne()
