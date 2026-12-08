@@ -66,6 +66,7 @@ turns it on or off; a change applies when the character is opened again. It appl
 characters only; Standard characters never see it. The status window shows "on" or "off" under "Rebalance".
 
 Added drops. An enemy's added drops are one extra roll next to its usual loot, so the usual drops keep their chances.
+A dungeon's added drops work the same way: one extra roll per completed run, next to the dungeon's usual reward.
 Each added item has the chance shown, and one kill gives at most one of that enemy's added items:
 
 | Item | Dropped by | Chance | Quantity |
@@ -92,6 +93,10 @@ Each added item has the chance shown, and one kill gives at most one of that ene
 | Leather Chaps | Golbin Scout | 0.3% | 1 |
 | Leather Cowl | Evil Plant | 0.3% | 1 |
 | Hard Leather Body | Black Slime | 0.4% | 1 |
+| Adept Wizard Hat | Harvest Farm (dungeon reward) | 12.5% | 1 |
+| Adept Wizard Boots | Harvest Farm (dungeon reward) | 7.5% | 1 |
+| Adept Wizard Bottoms | Harvest Farm (dungeon reward) | 5% | 1 |
+| Adept Wizard Robe | Harvest Farm (dungeon reward) | 3.5% | 1 |
 
 Bank slots. The three bank-slot purchases of eight non-combat skills (level 20, 50 and 85) need the same level in a
 combat skill instead; price and slots are unchanged. That makes 24 purchases, 600 slots:

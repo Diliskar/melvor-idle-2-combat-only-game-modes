@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using CombatOnlyGameModes.Core;
 using GamesByMalcs.Melvor2;
+using GamesByMalcs.Melvor2.Components.CombatAreas;
 using GamesByMalcs.Melvor2.Components.CombatLoot;
 using GamesByMalcs.Melvor2.Data.DropTables;
 using GamesByMalcs.Melvor2.Data.Items;
@@ -21,6 +22,10 @@ namespace CombatOnlyGameModes.Features;
 /// Components.CombatAreas\EnemyOptionsPanel.cs:418, Components.CombatLoot\CombatDropsContainer.cs:83); a table rolls
 /// its chance, then one item by weight (decomp GamesByMalcs.Melvor2.Data.DropTables\ItemDropTableChance.cs:74-85,
 /// GamesByMalcs.Melvor2.Random\WeightedTable.cs:72-79).
+/// A dungeon's pool goes the same way on its completion reward, the same drops type, rolled once per completion by
+/// the same method (decomp Components.CombatAreas\Dungeon.cs:52 Rewards, Components.CombatLoot\
+/// CombatLootComponent.cs:66-70) and shown by the rewards view (Components.CombatLoot\ViewDungeonRewardsModal.cs:45).
+/// Enemies give no loot inside a dungeon (Dungeon.cs:30), so the reward is the only place for a dungeon drop.
 /// </summary>
 public sealed partial class Rebalance
 {
@@ -88,8 +93,8 @@ public sealed partial class Rebalance
         try { shared = SharedDrops(game); }
         catch (Exception e)   // without the scan a shared drops object could not be told apart: add nothing
         {
-            log($"{Name}: reading the Enemy registry failed: {e}");
-            return new DropsOutcome { Disabled = $"drops DISABLED, could not read the enemies to check for shared drops: {e.Message}" };
+            log($"{Name}: reading the Enemy and Dungeon registries failed: {e}");
+            return new DropsOutcome { Disabled = $"drops DISABLED, could not read the enemies and dungeons to check for shared drops: {e.Message}" };
         }
 
         var outcome = new DropsOutcome();
@@ -109,7 +114,7 @@ public sealed partial class Rebalance
             outcome.AlreadyThere += alreadyThere;
             foreach ((RebalanceDrop drop, string reason) in skipped)
             {
-                string label = $"{drop.EnemyId} -> {drop.ItemId}";
+                string label = $"{drop.SourceId} -> {drop.ItemId}";
                 outcome.Skipped.Add((label, reason));
                 log($"{Name}: drop {label} skipped: {reason}");
             }
@@ -118,8 +123,9 @@ public sealed partial class Rebalance
     }
 
     /// <summary>
-    /// The drops objects that more than one enemy of the registry uses (the shared placeholder among them, if any
-    /// enemy has it). Adding a table to one of them would add it to every enemy that shares it.
+    /// The drops objects that more than one enemy or dungeon of the registries uses, as an enemy's drops or a dungeon's
+    /// rewards (the shared placeholder among them, if any two have it). Adding a table to one of them would add it to
+    /// every enemy and dungeon that shares it.
     /// </summary>
     static HashSet<CombatDrops> SharedDrops(Game game)
     {
@@ -130,6 +136,13 @@ public sealed partial class Rebalance
         {
             CombatDrops? drops = enemy.Drops;
             if (drops is not null && !seen.Add(drops)) shared.Add(drops);
+        }
+        // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:202-205; Data\ObjectDatabase.cs:152 (Dungeon has its own
+        // registry); Components.CombatAreas\Dungeon.cs:52 (Rewards)
+        foreach (Dungeon dungeon in game.Data.GetDataRegistryOutput<Dungeon>().GetAllObjects())
+        {
+            CombatDrops? rewards = dungeon.Rewards;
+            if (rewards is not null && !seen.Add(rewards)) shared.Add(rewards);
         }
         return shared;
     }
@@ -142,7 +155,7 @@ public sealed partial class Rebalance
     static void AddPool(Game game, RebalancePool pool, HashSet<CombatDrops> shared,
         List<(RebalanceDrop Drop, string Reason)> skipped, ref int added, ref int alreadyThere)
     {
-        string? reason = EnemyDrops(game, pool.EnemyId, shared, out CombatDrops? enemyDrops);
+        string? reason = SourceDrops(game, pool, shared, out CombatDrops? sourceDrops);
         if (reason is not null)
         {
             foreach (RebalancePoolEntry entry in pool.Entries) skipped.Add((entry.Drop, reason));
@@ -161,7 +174,7 @@ public sealed partial class Rebalance
 
         // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:67 (_itemTables); :91 the public ItemTables
         // is _itemTables.AsReadOnly(), a live wrapper of the same list, so what is added here is rolled and shown.
-        List<ItemDropTableChance> tables = s_itemTables!.Read(enemyDrops!);
+        List<ItemDropTableChance> tables = s_itemTables!.Read(sourceDrops!);
         foreach (ItemDropTableChance existing in tables)
         {
             if (s_addedTables.TryGetValue(existing, out RebalancePool? mine) && ReferenceEquals(mine, pool))
@@ -174,7 +187,7 @@ public sealed partial class Rebalance
         // decomp GamesByMalcs.Melvor2.Data.DropTables\WeightedItemDrop.cs:88 (int weight), GamesByMalcs.Melvor2.Random\
         // WeightedTable.cs:23 (rolls prng.Next(TotalWeight), :72-79), GamesByMalcs.Melvor2.Data.DropTables\
         // ItemDropTableChance.cs:102 (public constructors; the chance must be 0..1, :65: RebalanceTable.Validate
-        // checked that each chance is in range and that an enemy's chances add up to at most 100%).
+        // checked that each chance is in range and that a source's chances add up to at most 100%).
         var items = new List<WeightedItemDrop>();
         foreach ((RebalancePoolEntry entry, Item item) in resolved)
             items.Add(new WeightedItemDrop(entry.Weight, item, entry.Drop.MinQuantity, entry.Drop.MaxQuantity));
@@ -186,23 +199,38 @@ public sealed partial class Rebalance
     }
 
     /// <summary>
-    /// Null when the enemy exists and has a drops object of its own (<paramref name="enemyDrops"/>); otherwise why
-    /// none of its drops can be added.
+    /// Null when the pool's source exists and has a drops object of its own (<paramref name="sourceDrops"/>: an
+    /// enemy's drops or a dungeon's completion rewards); otherwise why none of its drops can be added.
     /// </summary>
-    static string? EnemyDrops(Game game, string enemyId, HashSet<CombatDrops> shared, out CombatDrops? enemyDrops)
+    static string? SourceDrops(Game game, RebalancePool pool, HashSet<CombatDrops> shared, out CombatDrops? sourceDrops)
     {
-        enemyDrops = null;
-        // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200
-        if (!game.Data.TryGetObject<Enemy>(enemyId, out Enemy? enemy)) return Missing("enemy");
+        sourceDrops = null;
+        CombatDrops? drops;
+        string kind;
+        if (pool.Source == RebalanceSource.Dungeon)
+        {
+            kind = "dungeon";
+            // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200; Data\ObjectDatabase.cs:152 (Dungeon registry)
+            if (!game.Data.TryGetObject<Dungeon>(pool.SourceId, out Dungeon? dungeon)) return Missing("dungeon");
+            // decomp GamesByMalcs.Melvor2.Components.CombatAreas\Dungeon.cs:52
+            drops = dungeon.Rewards;
+            if (drops is null) return "the dungeon has no rewards object";
+        }
+        else
+        {
+            kind = "enemy";
+            // decomp GamesByMalcs.Melvor2.Data\DataManager.cs:197-200
+            if (!game.Data.TryGetObject<Enemy>(pool.SourceId, out Enemy? enemy)) return Missing("enemy");
+            // decomp GamesByMalcs.Melvor2.Entities.Combat\Enemy.cs:171
+            drops = enemy.Drops;
+            if (drops is null) return "the enemy has no drops object";
+        }
 
-        // decomp GamesByMalcs.Melvor2.Entities.Combat\Enemy.cs:171
-        CombatDrops? drops = enemy.Drops;
-        if (drops is null) return "the enemy has no drops object";
         // decomp GamesByMalcs.Melvor2.Components.CombatLoot\CombatDrops.cs:71: one instance shared by every object
         // without drops of its own. Adding to it would add the drop to all of them.
-        if (ReferenceEquals(drops, CombatDrops.Placeholder)) return "the enemy uses the shared placeholder drops";
-        if (shared.Contains(drops)) return "the enemy shares its drops object with another enemy";
-        enemyDrops = drops;
+        if (ReferenceEquals(drops, CombatDrops.Placeholder)) return $"the {kind} uses the shared placeholder drops";
+        if (shared.Contains(drops)) return $"the {kind} shares its drops object with another enemy or dungeon";
+        sourceDrops = drops;
         return null;
     }
 

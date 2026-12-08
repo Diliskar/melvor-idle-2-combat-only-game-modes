@@ -37,7 +37,7 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1), with the Rebalance button for the open character |
 | `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, pages unlocked |
 | `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
-| `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy drops and re-points the bank-slot requirements of `RebalanceTable`; the drops already when the game screen enters the tree, before the offline progress at load (`Rebalance.Early.cs`) |
+| `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy and dungeon-reward drops and re-points the bank-slot requirements of `RebalanceTable`; the drops already when the game screen enters the tree, before the offline progress at load (`Rebalance.Early.cs`) |
 | `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
 | `src/Features/Permadeath*.cs` | Death detection, the guarded delete, the main-menu sweep, the death notice |
 | `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs`, `ModeStore.cs` and `RebalanceTable.cs` (linked source files) |
@@ -147,7 +147,9 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   items already dropped. (The earlier mod-folder file `rebalance.enabled` is gone; it was never released.)
   - Each enemy gets one added drop table holding all of its added drops, weighted so each item keeps exactly its
     chance per kill; one kill gives at most one added item. The game's own tables are never changed (owner's
-    decision 2026-12-08: not merged into the game's own table), so existing drop chances do not change.
+    decision 2026-12-08: not merged into the game's own table), so existing drop chances do not change. A
+    dungeon's completion reward can carry such a table too, rolled once per completion. Enemies give no loot
+    inside a dungeon, so a drop added to an enemy never comes there.
   - Bank slots: the three tiers of 8 non-combat skills move to the 8 combat skills, level and price unchanged:
     Woodcutting → Attack, Firemaking → Strength, Fishing → Defence, Cooking → Hitpoints, Mining → Ranged,
     Smithing → Magic, Crafting → Prayer, Fletching → Slayer. The other 27 skill-gated bank-slot purchases stay.
