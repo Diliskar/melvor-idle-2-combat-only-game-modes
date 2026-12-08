@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>CombatOnlyGameModes</AssemblyName>
     <RootNamespace>CombatOnlyGameModes</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <!-- The DLL's product version is exactly the Version above (package.ps1 checks it), without a source revision. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Combat Only Game Modes</Product>
