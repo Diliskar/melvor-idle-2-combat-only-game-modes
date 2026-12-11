@@ -49,19 +49,19 @@ public sealed class RebalanceTableTests
     }
 
     [Fact]
-    public void Real_Has38DropsAnd24BankMoves_AndValidatesClean()
+    public void Real_Has39DropsAnd24BankMoves_AndValidatesClean()
     {
-        Assert.Equal(38, RebalanceTable.Real.Drops.Count);
+        Assert.Equal(39, RebalanceTable.Real.Drops.Count);
         Assert.Equal(24, RebalanceTable.Real.BankMoves.Count);
         Assert.Empty(RebalanceTable.Real.Validate());
     }
 
     [Fact]
-    public void Real_Has25DistinctEnemies_AndTwoDungeons()
+    public void Real_Has26DistinctEnemies_AndTwoDungeons()
     {
         IReadOnlyList<RebalanceDrop> drops = RebalanceTable.Real.Drops;
-        Assert.Equal(31, drops.Count(d => d.Source == RebalanceSource.Enemy));
-        Assert.Equal(25, drops.Where(d => d.Source == RebalanceSource.Enemy).Select(d => d.SourceId).Distinct().Count());
+        Assert.Equal(32, drops.Count(d => d.Source == RebalanceSource.Enemy));
+        Assert.Equal(26, drops.Where(d => d.Source == RebalanceSource.Enemy).Select(d => d.SourceId).Distinct().Count());
         Assert.Equal(new[] { P + "HarvestFarm", P + "VenomPit" },
             drops.Where(d => d.Source == RebalanceSource.Dungeon).Select(d => d.SourceId).Distinct()
                 .OrderBy(id => id, StringComparer.Ordinal));
@@ -155,6 +155,10 @@ public sealed class RebalanceTableTests
     [Fact]
     public void Drop_HardLeatherBody_MatchesOwner() =>
         AssertDropRow("HardLeatherBody", 0.004, 1, 1, "BlackSlime");
+
+    [Fact]
+    public void Drop_Herring_MatchesOwner() =>
+        AssertDropRow("Herring", 0.40, 2, 4, "MangroveStrider");
 
     [Fact]
     public void AllChances_AboveZeroAndAtMostOne()
@@ -312,10 +316,10 @@ public sealed class RebalanceTableTests
     }
 
     [Fact]
-    public void Real_Has27Pools_OnePerSource_InOrderOfFirstAppearance_LastTheTwoDungeons()
+    public void Real_Has28Pools_OnePerSource_InOrderOfFirstAppearance_LastTheTwoDungeons()
     {
         IReadOnlyList<RebalancePool> pools = RebalanceTable.Real.Pools;
-        Assert.Equal(27, pools.Count);
+        Assert.Equal(28, pools.Count);
         Assert.Equal(RebalanceTable.Real.Drops.Select(d => (d.Source, d.SourceId)).Distinct(),
             pools.Select(p => (p.Source, p.SourceId)));
         Assert.Equal((RebalanceSource.Enemy, P + "RedDragon"), (pools[0].Source, pools[0].SourceId));
@@ -327,7 +331,7 @@ public sealed class RebalanceTableTests
     public void Real_Pools_HoldEveryDropOnce_InItsSourcesPool()
     {
         IReadOnlyList<RebalancePool> pools = RebalanceTable.Real.Pools;
-        Assert.Equal(38, pools.Sum(p => p.Entries.Count));
+        Assert.Equal(39, pools.Sum(p => p.Entries.Count));
         Assert.All(RebalanceTable.Real.Drops, d =>
         {
             RebalancePool pool = Assert.Single(pools, p => p.Entries.Any(e => ReferenceEquals(e.Drop, d)));

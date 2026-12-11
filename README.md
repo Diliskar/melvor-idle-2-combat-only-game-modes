@@ -95,6 +95,7 @@ Each added item has the chance shown, and one kill gives at most one of that ene
 | Leather Chaps | Golbin Scout | 0.3% | 1 |
 | Leather Cowl | Evil Plant | 0.3% | 1 |
 | Hard Leather Body | Black Slime | 0.4% | 1 |
+| Herring | Mangrove Strider | 40% | 2-4 |
 | Adept Wizard Hat | Harvest Farm (dungeon reward) | 12.5% | 1 |
 | Adept Wizard Boots | Harvest Farm (dungeon reward) | 7.5% | 1 |
 | Adept Wizard Bottoms | Harvest Farm (dungeon reward) | 5% | 1 |

@@ -127,7 +127,7 @@ public sealed class RebalanceTable
     };
 
     /// <summary>
-    /// The owner's table: 38 drops (31 on 25 enemies, 7 on 2 dungeons; 27 pools), 24 bank-slot moves.
+    /// The owner's table: 39 drops (32 on 26 enemies, 7 on 2 dungeons; 28 pools), 24 bank-slot moves.
     /// </summary>
     public static RebalanceTable Real { get; } = new(
         new[]
@@ -172,6 +172,9 @@ public sealed class RebalanceTable
             Drop("GolbinScout", "LeatherChaps", 0.003, 1, 1),
             Drop("EvilPlant", "LeatherCowl", 0.003, 1, 1),
             Drop("BlackSlime", "HardLeatherBody", 0.004, 1, 1),
+
+            // Food: Herring heals 63.
+            Drop("MangroveStrider", "Herring", 0.40, 2, 4),
 
             // Chances per completion of the dungeon, not per kill.
             DungeonDrop("HarvestFarm", "AdeptWizardHat", 0.125, 1, 1),
