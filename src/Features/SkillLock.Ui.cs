@@ -48,6 +48,7 @@ public sealed partial class SkillLock
         });
 
         Try("hiding shop categories", () => session.Report(Name, HideShopCategories(session)));
+        Try("hiding bank slot purchases", () => session.Report(Name, HideBankSlotPurchases(session)));
 
         _pageBroken = !Try("leaving skill pages", () =>
         {

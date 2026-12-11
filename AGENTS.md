@@ -30,12 +30,12 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Core/GameSession.cs`, `IFeature.cs`, `ModServices.cs` | The contract every feature is written against |
 | `src/Core/CharacterKeyReader.cs` | Reads a character's key (`MelvorBase:CharacterCreationDate`); used by SessionWatcher and the early Rebalance step |
 | `src/Core/Reflect.cs` | Reflection helpers that fail with a clear "game was updated?" error |
-| `src/Core/ConditionGroupSurgery.cs` | Replaces one condition inside a `ConditionGroup`, keeping a listening group consistent. Used by RequirementRelaxer and Rebalance |
+| `src/Core/ConditionGroupSurgery.cs` | Replaces one condition inside a `ConditionGroup`, or appends an AND condition to it, keeping the group object and a listening group consistent. Used by RequirementRelaxer, Rebalance and SkillLock |
 | `src/Core/RebalanceTable.cs` | The Rebalance drops and bank-slot moves as data, with `Validate()`. Pure; unit-tested |
 | `src/Ui/ModePicker.cs` | The "Game mode" row and the "Rebalance" tick box on the new-character screen |
 | `src/Ui/SaveListLabels.cs` | Adds " - CO" / " - HCCO" after the game's mode text in the main menu's character and backup lists |
 | `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1), with the Rebalance button for the open character |
-| `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, shop categories of non-combat skills hidden, pages unlocked |
+| `src/Features/SkillLock*.cs` | XP off, actions stopped, passive ticking frozen, sidebar entries hidden, shop categories of non-combat skills hidden, bank-slot purchases that still need a non-combat skill hidden, pages unlocked |
 | `src/Features/RequirementRelaxer*.cs` | Relaxes non-combat requirements; writes `relaxed-requirements.txt` |
 | `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy and dungeon-reward drops and re-points the bank-slot requirements of `RebalanceTable`; the drops already when the game screen enters the tree, before the offline progress at load (`Rebalance.Early.cs`) |
 | `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
@@ -130,6 +130,13 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   never-met display requirement. A category that already has display requirements of its own is left alone. In
   0.11.8-alpha.1 these are 17 categories with 359 purchases, of which a combat-only character could buy 4 (Wine
   and three Thieving distractions), none of use.
+- Owner's decision 2026-12-11: for Combat Only and Hardcore Combat Only characters, Skill lock also hides every
+  bank-slot purchase (subcategory `MelvorBase:BankCapacity`) whose purchase requirements still hold a `Level`
+  requirement on a non-combat skill, with the same never-met display requirement, added to the purchase's existing
+  display group. It is computed when Skill lock starts, which is after Rebalance, so the purchases Rebalance
+  re-pointed to combat skills stay visible. In 0.11.8-alpha.1: Rebalance on hides 27, off hides all 51 skill-tier
+  purchases; the 12 dungeon-gated ones and `BankSpaceAlpha` are never touched. A purchase the character has
+  already bought is left as it is. Purchase requirements are not changed.
 - Relaxed condition types: `Level`, `AgilityTechniqueLevel`, `AstrologyEventStatistic` on a non-combat skill
   (threshold lowered in place), and `QuestComplete` on regular areas and enemies except quest MQ1 (waived).
   Untouched: combat-skill requirements, `QuestStepActive`, item-equipped gates, shop purchases, `DemoLocked`.
@@ -157,7 +164,8 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
     inside a dungeon, so a drop added to an enemy never comes there.
   - Bank slots: the three tiers of 8 non-combat skills move to the 8 combat skills, level and price unchanged:
     Woodcutting → Attack, Firemaking → Strength, Fishing → Defence, Cooking → Hitpoints, Mining → Ranged,
-    Smithing → Magic, Crafting → Prayer, Fletching → Slayer. The other 27 skill-gated bank-slot purchases stay.
+    Smithing → Magic, Crafting → Prayer, Fletching → Slayer. The other 27 skill-gated bank-slot purchases stay
+    locked and are hidden by Skill lock (see above).
   - `RelaxShopRequirements` stays `false`; the bank-slot moves are the only change to shop requirements. Agility stays locked,
     including its shop.
   - Mithril Bar and Elk Leather are deliberately left out (no combat source yet; on the owner's to-improve list).

@@ -33,15 +33,16 @@ and the log show.
 
 - **Skill lock** (Combat Only, Hardcore): the non-combat skills give no XP, their actions are stopped as soon as
   they start, passive skills (Farming, Ranching) do not tick, the skills are hidden in both sidebars, their
-  categories in the Shop are hidden, and an open skill page is swapped for the Combat page. The game's onboarding flag is set, so the Combat, Bank, Shop, Quests
+  categories in the Shop are hidden, so are the bank-slot purchases that still need a non-combat skill level (unless
+  already bought), and an open skill page is swapped for the Combat page. The game's onboarding flag is set, so the Combat, Bank, Shop, Quests
   and Completion Log pages are unlocked from the start (this flag is saved with the character).
 - **Requirements** (Combat Only, Hardcore): every requirement that needs a non-combat skill is made to pass on the
   things combat uses: items and equipment slots, combat, slayer and dark areas, dungeons, enemies, prayers,
   spellbooks and spells, slayer masters and loadout slots. Level requirements on non-combat skills drop to 1,
   Astrology event counts drop to 0, and "complete quest" conditions on main quests after the first are swapped for
   an always-met condition. In 0.11.8-alpha.1 this relaxes 121 requirements. Combat-skill requirements are kept,
-  and **Shop requirements are deliberately left unchanged** (hiding the non-combat Shop categories changes no
-  requirement; the optional Rebalance switch moves some bank-slot
+  and **Shop requirements are deliberately left unchanged** (hiding the non-combat Shop categories and bank-slot
+  purchases changes no requirement; the optional Rebalance switch moves some bank-slot
   requirements, see below). The full list is written to `relaxed-requirements.txt` in the mod folder each time a
   character opens. Nothing is saved: every opened character gets freshly loaded game data.
 - **Rebalance** (Combat Only, Hardcore; set per character, ticked by default at creation): extra enemy and dungeon-reward drops and bank-slot purchases tied to
@@ -117,7 +118,8 @@ combat skill instead; price and slots are unchanged. That makes 24 purchases, 60
 | Fletching | Slayer |
 
 The other bank-slot purchases and every other Shop requirement stay as the game defines them, and Agility stays
-locked. The mod saves only whether the switch is on (in `modes.json`); its changes to the game's drops and Shop
+locked. The bank-slot purchases that still need a non-combat skill are hidden in the Shop (see Skill lock); with
+the switch off that is every one tied to a skill level. The mod saves only whether the switch is on (in `modes.json`); its changes to the game's drops and Shop
 are made again each time a character is opened and are not saved. Turning the switch off keeps the bank slots
 already bought and the items already dropped, but no new ones come. The extra drops are put in place while a
 character loads, before the game works out the progress made while the game was closed, so they count for that

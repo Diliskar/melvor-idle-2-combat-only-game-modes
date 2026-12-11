@@ -3,14 +3,18 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using CombatOnlyGameModes.Core;
+using GamesByMalcs.Melvor2.Components.Experience;
+using GamesByMalcs.Melvor2.Components.Shop;
 using GamesByMalcs.Melvor2.Conditions;
 using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.Shop;
+using GamesByMalcs.Melvor2.GameMenus.Pages;
 using Godot;
 
 namespace CombatOnlyGameModes.Features;
 
-// The shop half of SkillLock: the Shop's categories of non-combat skills are hidden through the game's own display requirements.
+// The shop half of SkillLock: the Shop's categories of non-combat skills, and the bank-slot purchases that still need one,
+// are hidden through the game's own display requirements.
 public sealed partial class SkillLock
 {
     /// <summary>
@@ -68,9 +72,91 @@ public sealed partial class SkillLock
         return line;
     }
 
+    const string BankSlotSubcategoryId = "MelvorBase:BankCapacity";
+    const string ShopPageId = "MelvorBase:Shop";
+
+    // Looked up once per game run; null = the bank-slot step is disabled.
+    static ConditionGroupSurgery? s_surgery;
+    static string? s_surgeryMissing;
+    static bool s_surgeryLookedUp;
+
     /// <summary>
-    /// The display requirement of a hidden shop category: never met, never changes. Its text is never shown, because the
-    /// category's button is hidden while it is not met.
+    /// Gives every bank-slot purchase whose purchase requirements still hold a Level requirement on a non-combat skill a
+    /// display requirement that is never met, so its row hides itself. Runs after Rebalance (Mod.cs), so the purchases it
+    /// re-pointed to combat skills no longer match. Purchases the character has bought, and the purchase requirements
+    /// themselves, are left as they are. The DisplayRequirements group object is kept: a row and the category select
+    /// subscribe to it and later unsubscribe from whatever group the purchase holds (ShopPurchaseView.cs:314-330,
+    /// ShopCategorySelect.cs:176, 207). Rows already on screen need no refresh: for a listening group the AllMet
+    /// raised by the surgery runs the row's UpdateVisibility (ShopPurchaseView.cs:499-513) and the category's recount
+    /// (ShopCategorySelect.cs:219-225, 288-307); a group nobody listens to is read afresh (ConditionGroup.cs:28-40).
+    /// </summary>
+    string HideBankSlotPurchases(GameSession session)
+    {
+        if (!s_surgeryLookedUp)
+        {
+            s_surgery = ConditionGroupSurgery.Find(out s_surgeryMissing);
+            s_surgeryLookedUp = true;
+        }
+        if (s_surgery is null)
+            return $"bank slot purchases DISABLED, game members missing: {s_surgeryMissing}. The game was updated?";
+
+        // The Shop page's entity binds its ShopView to ShopEntity.Shop (EntityPage.cs:21, ShopEntity.cs:27, 52-60,
+        // ShopActiveView.cs:31-34); the skill entities get the same component (Game.cs:474-487)
+        if (!session.Game.Data.TryGetObject<EntityPage>(ShopPageId, out EntityPage? page))
+            throw new GameMemberMissingException($"page {ShopPageId}", "not in the game data");
+        if (page.Entity is not ShopEntity shopEntity)
+            throw new GameMemberMissingException($"page {ShopPageId}", $"its entity is a {page.Entity?.GetType().Name ?? "null"}, expected ShopEntity");
+        ShopComponent shop = shopEntity.Shop
+            ?? throw new GameMemberMissingException("ShopEntity.Shop", "it is null");
+
+        int found = 0, hidden = 0, bought = 0;
+        var skipped = new List<string>();
+        foreach (ShopPurchase purchase in session.Game.Data.GetDataRegistryOutput<ShopPurchase>().GetAllObjects())
+        {
+            // ShopPurchase.Subcategory (ShopPurchase.cs:30-31)
+            if (purchase.Subcategory?.Id != BankSlotSubcategoryId) continue;
+            found++;
+            // lazy, null if the lazy pass did not run (ShopPurchase.cs:47-51, 91-92, 118-127)
+            ConditionGroup? requirements = purchase.Requirements;
+            ConditionGroup? display = purchase.DisplayRequirements;
+            if (requirements is null || display is null)
+            {
+                skipped.Add($"{purchase.Id} (requirements not loaded)");
+                continue;
+            }
+            if (!requirements.Conditions.OfType<LevelCondition>().Any(l => l.Component?.Entity is GameEntity skill && _locked.Contains(skill)))
+                continue;
+            if (display.Conditions.OfType<HiddenCondition>().Any())
+            {
+                hidden++;   // already hidden in this session
+                continue;
+            }
+            // ShopComponent.IsPurchased (ShopComponent.cs:378-385)
+            if (shop.IsPurchased(purchase))
+            {
+                bought++;
+                continue;
+            }
+            string? reason = s_surgery.Add(display, new HiddenCondition());
+            if (reason is null)
+            {
+                hidden++;
+                continue;
+            }
+            skipped.Add($"{purchase.Id} ({reason})");
+            session.Log($"{Name}: bank slot purchase {purchase.Id} left visible: {reason}");
+        }
+
+        if (found == 0) return "hidden: no bank slot purchases found (the shop data changed?)";
+        string line = $"hidden: {hidden} bank slot purchases that need a non-combat skill";
+        if (bought > 0) line += $", {bought} already bought and left as they are";
+        if (skipped.Count > 0) line += $"; left visible: {string.Join(", ", skipped)}";
+        return line;
+    }
+
+    /// <summary>
+    /// The display requirement of a hidden shop category or bank-slot purchase: never met, never changes. Its text is never
+    /// shown, because the category's button or the purchase's row is hidden while it is not met.
     /// </summary>
     sealed class HiddenCondition : Condition
     {

@@ -26,6 +26,13 @@ namespace CombatOnlyGameModes.Core;
 /// ComputeMetCount (ConditionGroup.cs:170, OrConditionGroup.cs:120) and, if AllMet / AnyMet flipped, raises it through the private event's backing field
 /// (ConditionGroup.cs:78, OrConditionGroup.cs:67). An OR group raising AnyMet reaches the outer group's
 /// ConditionMetHandler, which updates its own count and raises AllMet the normal way.
+///
+/// <see cref="Add"/> appends one AND condition the same way, keeping the group object as well (a shop row unsubscribes
+/// from whatever group the purchase holds later, Entities.Shop\ShopPurchaseView.cs:314-330): at the end of
+/// <c>_conditions</c> and of <c>_andConditions</c>, which is exactly what the constructor builds for an AND condition
+/// that comes last (:98-109; the member before it keeps its place, since only a following IsOr member changes that).
+/// For a listening group it subscribes the handler to the new condition, recomputes <c>_metCount</c> and raises AllMet
+/// if it flipped.
 /// </summary>
 internal sealed class ConditionGroupSurgery
 {
@@ -103,6 +110,22 @@ internal sealed class ConditionGroupSurgery
         return null;
     }
 
+    /// <summary>Appends <paramref name="condition"/> as an AND condition. Null on success, else why not (nothing changed).</summary>
+    public string? Add(ConditionGroup group, Condition condition)
+    {
+        if (condition.IsOr) return "an OR condition cannot be appended";
+        // one static empty group shared by unrelated data (ConditionGroup.cs:26)
+        if (ReferenceEquals(group, ConditionGroup.Placeholder)) return "the group is the game's shared placeholder";
+        var all = (List<Condition>)_groupAll.GetValue(group)!;
+        if (IndexOf(all, condition) >= 0) return "already in the group's conditions";
+        var ands = (List<ICondition>)_groupAnds.GetValue(group)!;
+
+        // The shown list first, as in Replace; AreMet reads only _andConditions / _orConditions (ConditionGroup.cs:28, 56).
+        all.Add(condition);
+        _group.Append(group, ands, condition, () => group.AreMet);
+        return null;
+    }
+
     static int IndexOf<T>(List<T> list, object item) where T : class
     {
         for (int i = 0; i < list.Count; i++)
@@ -169,11 +192,34 @@ internal sealed class ConditionGroupSurgery
                 return;
             }
             bool was = satisfied();
-            var handler = (EventHandler<ConditionMetEventArgs>)Delegate.CreateDelegate(
-                typeof(EventHandler<ConditionMetEventArgs>), owner, _handler);
+            EventHandler<ConditionMetEventArgs> handler = Handler(owner);
             original.Met -= handler;
             members[index] = replacement;
             replacement.Met += handler;
+            Recount(owner, was, satisfied);
+        }
+
+        public void Append(object owner, List<ICondition> members, Condition condition, Func<bool> satisfied)
+        {
+            if (!(bool)_isListening.GetValue(owner)!)
+            {
+                // Not listening: OnEventSubscribe will subscribe to it and count it like every other member (:117-133).
+                members.Add(condition);
+                return;
+            }
+            bool was = satisfied();
+            // subscribed so that OnEventUnsubscribed (:135-150), which unsubscribes from every member, stays symmetric
+            condition.Met += Handler(owner);
+            members.Add(condition);
+            Recount(owner, was, satisfied);
+        }
+
+        EventHandler<ConditionMetEventArgs> Handler(object owner) => (EventHandler<ConditionMetEventArgs>)Delegate.CreateDelegate(
+            typeof(EventHandler<ConditionMetEventArgs>), owner, _handler);
+
+        /// <summary>Recomputes the owner's count and raises its event if the state differs from <paramref name="was"/>.</summary>
+        void Recount(object owner, bool was, Func<bool> satisfied)
+        {
             _metCount.SetValue(owner, (int)_computeMetCount.Invoke(owner, null)!);
             bool now = satisfied();
             if (now != was)
