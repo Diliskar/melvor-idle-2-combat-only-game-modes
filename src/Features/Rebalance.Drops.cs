@@ -41,6 +41,9 @@ public sealed partial class Rebalance
     /// </summary>
     static readonly ConditionalWeakTable<ItemDropTableChance, RebalancePool> s_addedTables = new();
 
+    /// <summary>True for a table this feature added (the item browser marks its drops).</summary>
+    internal static bool IsAddedTable(ItemDropTableChance table) => s_addedTables.TryGetValue(table, out _);
+
     /// <summary>What one pass of <see cref="AddDrops"/> did to a game's data.</summary>
     sealed class DropsOutcome
     {

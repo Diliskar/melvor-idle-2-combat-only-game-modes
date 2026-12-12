@@ -32,6 +32,9 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Core/Reflect.cs` | Reflection helpers that fail with a clear "game was updated?" error |
 | `src/Core/ConditionGroupSurgery.cs` | Replaces one condition inside a `ConditionGroup`, or appends an AND condition to it, keeping the group object and a listening group consistent. Used by RequirementRelaxer, Rebalance and SkillLock |
 | `src/Core/RebalanceTable.cs` | The Rebalance drops and bank-slot moves as data, with `Validate()`. Pure; unit-tested |
+| `src/Core/ItemCategory.cs` | The item browser's item types and how an item is sorted into one; the enemy evasion formula. Pure; unit-tested |
+| `src/Core/ObtainRules.cs` | What can be obtained from what (`Need`, `ObtainRules.Solve`), with and without Rebalance. Pure; unit-tested |
+| `src/Ui/ItemBrowser*.cs` | The item browser in the loader's Mods menu: window and list, `.Detail` (sources, upgrades, chests), `.Stats`; `ItemBrowserData` reads the game's items and sources, `ItemBrowserNeeds` turns the game's requirements into `Need`s |
 | `src/Ui/ModePicker.cs` | The "Game mode" row and the "Rebalance" tick box on the new-character screen |
 | `src/Ui/SaveListLabels.cs` | Adds " - CO" / " - HCCO" after the game's mode text in the main menu's character and backup lists |
 | `src/Ui/StatusWindow.cs` | The status window in the loader's Mods menu (F1), with the Rebalance button for the open character |
@@ -40,7 +43,7 @@ touching the Godot scene tree, and reading private members by reflection.
 | `src/Features/Rebalance*.cs` | The optional per-character "Rebalance" switch (read from `ModeStore`): adds the enemy and dungeon-reward drops and re-points the bank-slot requirements of `RebalanceTable`; the drops already when the game screen enters the tree, before the offline progress at load (`Rebalance.Early.cs`) |
 | `src/Features/StartingItems.cs` | The starting kit (keep the picker text in `ModePicker.cs` in step with it) |
 | `src/Features/Permadeath*.cs` | Death detection, the guarded delete, the main-menu sweep, the death notice |
-| `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs`, `ModeStore.cs` and `RebalanceTable.cs` (linked source files) |
+| `tests/CombatOnlyGameModes.Tests` | xunit tests of `GameMode.cs`, `ModeStore.cs`, `RebalanceTable.cs`, `ItemCategory.cs` and `ObtainRules.cs` (linked source files) |
 
 ## Build, test, package
 
@@ -105,8 +108,8 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   characters.
 - A write that did not reach the disk is rolled back and reported to the caller. A session never runs in a mode
   that is not on disk.
-- `ModeStore.cs`, `GameMode.cs` and `RebalanceTable.cs` must stay free of Godot, game and loader types so the
-  tests can link them.
+- `ModeStore.cs`, `GameMode.cs`, `RebalanceTable.cs`, `ItemCategory.cs` and `ObtainRules.cs` must stay free of Godot,
+  game and loader types so the tests can link them.
   New pure logic gets unit tests.
 
 ### Players' saves
@@ -169,6 +172,14 @@ dotnet test tests\CombatOnlyGameModes.Tests           # all must pass
   - `RelaxShopRequirements` stays `false`; the bank-slot moves are the only change to shop requirements. Agility stays locked,
     including its shop.
   - Mithril Bar and Elk Leather are deliberately left out (no combat source yet; on the owner's to-improve list).
+
+- The item browser (owner's decisions, 2026-12-12) is for every user of the mod and read-only: no game data, save or
+  `modes.json` writes, public game members only. It counts the Rebalance drops exactly when the open character's game has
+  them, with no switch of its own; the only switch lists unobtainable items too. An enemy's card is headed "Harpy
+  (Towering Divide)" without the difficulty. "Obtainable" means ever, for a character that trains only combat skills:
+  requirements of areas, enemies and Slayer masters count as relaxed (`RequirementRelaxer` does the same to the game),
+  those of the shop, upgrades and quests do not. Change the two together. In 0.11.8-alpha.1 a Combat Only character has
+  588 obtainable items with Rebalance and 548 without (161 enemies, 29 areas, 12 dungeons); each opening logs the counts.
 
 ## Finding things out about the game
 

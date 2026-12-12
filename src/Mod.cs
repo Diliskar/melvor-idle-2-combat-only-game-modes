@@ -40,5 +40,6 @@ public sealed class Mod : IMod
         new ModePicker(services).Attach();
         new SaveListLabels(services).Attach();
         new StatusWindow(services, watcher).Attach();
+        new ItemBrowser(services, watcher).Attach();
     }
 }

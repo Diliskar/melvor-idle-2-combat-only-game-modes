@@ -16,7 +16,7 @@ public sealed class StartingItems : IFeature
 {
     /// <summary>What a new combat-only character gets (item ids confirmed in the game data).</summary>
     // Keep in step with the Combat Only text in ModePicker.Describe, which names these items to the player.
-    static readonly (string ItemId, int Quantity)[] Kit =
+    internal static readonly (string ItemId, int Quantity)[] Kit =
     [
         ("MelvorBase:Shrimp", 30),       // food, heals 15
         ("MelvorBase:StoneSword", 1),    // weapon, Attack 1

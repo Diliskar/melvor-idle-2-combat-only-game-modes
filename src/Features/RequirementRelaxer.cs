@@ -45,6 +45,9 @@ public sealed partial class RequirementRelaxer : IFeature
     /// <summary>QuestComplete on these quests is kept: they need only combat.</summary>
     static readonly HashSet<string> s_combatOnlyQuests = new(StringComparer.Ordinal) { "MelvorBase:MQ1" };
 
+    /// <summary>A quest a combat-only character completes itself, so a requirement on it is not waived (the item browser asks too).</summary>
+    internal static bool IsCombatOnlyQuest(string questId) => s_combatOnlyQuests.Contains(questId);
+
     const string ListFileName = "relaxed-requirements.txt";
     const int SkillLevel = 1;
     const int TechniqueLevel = 1;

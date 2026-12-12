@@ -58,6 +58,28 @@ and the log show.
 - **Character list** (main menu): a modded character shows " - CO" or " - HCCO" after the game's mode text
   ("Standard mode - CO"). Standard characters and characters the mod has not seen yet show the game's text.
 
+- **Item browser** (every character): a window that shows which items can be had by combat alone and where they come
+  from. See [Item browser](#item-browser) below.
+
+## Item browser
+
+Open it from the loader's Mods menu (F1): **Combat Only Item Browser**. It has no key of its own until you give it one
+there. It only reads the game's data and changes nothing in the game or in a save.
+
+- The list holds every item a character that trains only combat skills can get, with a search box and a filter by type
+  (food, melee, ranged and magic weapons and armour, ammo and so on). "Unobtainable items: shown" adds the others, greyed
+  out, with what is missing and the skills that normally make them.
+- An item shows its stats, how many are in the bank, and its sources: enemies, dungeon rewards, chests, the Shop, quests
+  and upgrades. Enemies show the drop chance, combat level, HP, combat style and evasion. The sources that give the most
+  items per enemy HP come first, which is not always the easiest one for your level.
+- An upgrade shows every ingredient, how many are in the bank, its best sources and about how many kills it takes. A
+  chest shows what is in it. Ingredients, chests and upgrades are links; "Back" returns.
+- The drops of Rebalance count when the open character has them.
+
+"Can get" means at some point, with high enough combat levels, not today; an area that is not unlocked yet says what it
+needs. Chances, evasion and the number of kills are base values, without bonuses and passives. On a Standard character
+it shows what combat alone would give, without the Rebalance drops.
+
 ## Rebalance (optional)
 
 Some things a Combat Only character needs can normally only be made with non-combat skills. The Rebalance switch
@@ -145,7 +167,8 @@ deleting it, or the mod folder, makes every character Standard.
 
 The **Combat Only Game Modes** window (loader's Mods menu, F1) shows the open character's mode, save id,
 character key and what each feature reported, and for a Combat Only or Hardcore character the Rebalance button.
-Everything is also written to `MelvorModLoader.log` in the game folder.
+Everything is also written to `MelvorModLoader.log` in the game folder. The same menu has the
+[item browser](#item-browser).
 
 ## Install
 
